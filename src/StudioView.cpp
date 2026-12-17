@@ -699,12 +699,17 @@ void StudioView::build()
         add<SList>(P(P_MODSRC_B), "B", CY)->setBounds((int)x + 248, (int)Y2 + 40, 140, 24);
         tog(x + 96, Y2 + 74, 140, P(P_OSC_MOD), "OSC MOD", CY);
         tog(x + 248, Y2 + 74, 140, P(P_FMOD), "FILTER MOD", CY);
-        knob(x + 12, Y2 + 130, P(P_LFO_RATE), "LFO RATE", CY);
-        add<SList>(P(P_LFO_SHAPE), "LFO", CY)->setBounds((int)x + 96, (int)Y2 + 150, 140, 24);
-        knob(x + 12, Y2 + 220, P(P_PB_RANGE), "BEND RANGE", CY);
-        tog(x + 96, Y2 + 240, 96, P(P_RST_12), "RST 1+2", CY);
-        tog(x + 200, Y2 + 240, 96, P(P_RST_34), "RST 3+4", CY);
-        tog(x + 304, Y2 + 240, 96, P(P_RST_LFO), "RST LFO", CY);
+        /* the two LFOs: rate and amount, the shape and where it goes */
+        for (int l = 0; l < 2; l++) {
+            const float y = Y2 + 112.0f + 84.0f * (float)l;
+            knob(x + 12, y, P(l ? P_LFO2_RATE : P_LFO_RATE), l ? "LFO 2 RATE" : "LFO 1 RATE", CY);
+            knob(x + 88, y, P(l ? P_LFO2_AMT : P_LFO_AMT), "AMOUNT", CY);
+            add<SList>(P(l ? P_LFO2_SHAPE : P_LFO_SHAPE), "", CY)->setBounds((int)x + 168, (int)y + 20, 112, 24);
+            add<SList>(P(l ? P_LFO2_DEST : P_LFO_DEST), "TO", CY)->setBounds((int)x + 288, (int)y + 20, 112, 24);
+        }
+        tog(x + 12, Y2 + 284, 124, P(P_RST_12), "RST 1+2", CY);
+        tog(x + 144, Y2 + 284, 124, P(P_RST_34), "RST 3+4", CY);
+        tog(x + 276, Y2 + 284, 124, P(P_RST_LFO), "RST LFO", CY);
     }
     {
         float x = 438;
@@ -733,6 +738,8 @@ void StudioView::build()
         add<SList>(P(P_ARP_MODE), "", AM)->setBounds((int)x + 140, (int)Y2 + 140, 200, 24);
         knob(x + 350, Y2 + 120, P(P_ARP_OCT), "OCTAVES", AM);
         tog(x + 12, Y2 + 230, 120, P(P_SEQ_PLAY), "SEQ PLAY", AM);
+        tog(x + 140, Y2 + 230, 120, P(P_SPLIT_ON), "LOW SPLIT", AM);
+        knob(x + 268, Y2 + 210, P(P_SPLIT_NOTE), "SPLIT", AM);
     }
     {
         float x = 1648;
@@ -742,6 +749,8 @@ void StudioView::build()
         add<SList>(P(P_TRANSPOSE), "OCTAVE", AM)->setBounds((int)x + 210, (int)Y2 + 54, 132, 24);
         knob(x + 12, Y2 + 130, P(P_VCM), "VCM", AM);
         knob(x + 88, Y2 + 130, P(P_DRIFT), "DRIFT", AM);
+        knob(x + 164, Y2 + 130, P(P_PB_RANGE), "BEND", AM);
+        add<SList>(P(P_VOICES), "VOICES", AM)->setBounds((int)x + 12, (int)Y2 + 240, 330, 24);
     }
 }
 
