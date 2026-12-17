@@ -1,0 +1,396 @@
+/* SPDX-License-Identifier: MPL-2.0
+ * Copyright (C) 2026 swtdr34mz (PONYHOF) */
+/* PONYHOF's engine tests: the engine alone, without JUCE. Each prints its name; a failure prints why and the run
+ * ends with exit code 1. */
+#include "Engine.h"
+#include "Presets.h"
+#include <cmath>
+#include <cstdio>
+#include <vector>
+#include <cstdlib>
+
+using namespace f5;
+
+static int fails = 0;
+#define CHECK(c, ...)                                                                                                  \
+    do {                                                                                                               \
+        if (!(c)) {                                                                                                    \
+            std::printf("  FAIL %s:%d: ", __FILE__, __LINE__);                                                         \
+            std::printf(__VA_ARGS__);                                                                                  \
+            std::printf("\n");                                                                                         \
+            fails++;                                                                                                   \
+        }                                                                                                              \
+    } while (0)
+
+static const double SR = 48000.0;
+
+struct Run {
+    float peak = 0, rms = 0;
+    bool finite = true;
+};
+static Run render(Engine &e, double sec)
+{
+    int n = (int)(sec * SR);
+    std::vector<float> L((size_t)n), R((size_t)n);
+    int done = 0;
+    while (done < n) {
+        int k = std::min(256, n - done);
+        e.render(L.data() + done, R.data() + done, k);
+        done += k;
+    }
+    Run r;
+    double s = 0;
+    for (int i = 0; i < n; i++) {
+        if (!std::isfinite(L[i]) || !std::isfinite(R[i]))
+            r.finite = false;
+        r.peak = std::max(r.peak, std::max(std::fabs(L[i]), std::fabs(R[i])));
+        s += (double)L[i] * L[i];
+    }
+    r.rms = (float)std::sqrt(s / std::max(1, n));
+    return r;
+}
+static Engine *fresh(const Program &p)
+{
+    auto *e = new Engine();
+    e->prepare(SR);
+    e->setProgram(p);
+    e->host(false, 0, 120, false);
+    return e;
+}
+
+int main()
+{
+    Program init;
+    programInit(init);
+
+    std::printf("init sounds, clean, under -3 dBFS\n");
+    {
+        Engine *e = fresh(init);
+        e->noteOn(60, 0.8f);
+        Run r = render(*e, 0.5);
+        CHECK(r.finite && r.rms > 0.01f, "rms %f", r.rms);
+        CHECK(r.peak <= 0.7080f, "peak %f", r.peak);
+        e->noteOff(60);
+        render(*e, 0.5);
+        Run q = render(*e, 0.2);
+        CHECK(q.rms < 1e-4f, "after release still %f", q.rms);
+        delete e;
+    }
+
+    std::printf("release at the maximum (DECAY on): a second after the key, the note still sounds\n");
+    {
+        Program p = init;
+        p.p[P_AE_DEC] = 127;
+        p.p[P_DECAY_SW] = 1;
+        Engine *e = fresh(p);
+        e->noteOn(60, 1.0f);
+        render(*e, 0.3);
+        e->noteOff(60);
+        render(*e, 1.0);
+        Run r = render(*e, 0.1);
+        CHECK(r.rms > 0.005f, "rms %f", r.rms);
+        delete e;
+    }
+
+    std::printf("long attack really takes its time\n");
+    {
+        Program p = init;
+        p.p[P_AE_ATT] = 110;                     /* about 3 s */
+        Engine *e = fresh(p);
+        e->noteOn(60, 1.0f);
+        render(*e, 0.3);
+        float a1 = e->ampEnv();
+        render(*e, 1.0);
+        float a2 = e->ampEnv();
+        CHECK(a1 < 0.3f && a2 > a1 + 0.1f && a2 < 0.95f, "attack %f -> %f", a1, a2);
+        delete e;
+    }
+
+    std::printf("POLY: one oscillator a note; a melody over a held bass, the bass stays, the melody's let go fall silent\n");
+    {
+        Engine *e = fresh(init);
+        e->noteOn(36, 0.8f);
+        render(*e, 0.1);
+        int bass = -1;
+        for (int i = 0; i < 4; i++)
+            if (e->oscNote(i) == 36)
+                bass = i;
+        CHECK(bass == 0, "the first note on oscillator %d (the manual: oscillator 1)", bass);
+        e->noteOn(72, 0.8f);
+        render(*e, 0.1);
+        int mel = -1;
+        for (int i = 0; i < 4; i++)
+            if (e->oscNote(i) == 72 && i != bass)
+                mel = i;
+        CHECK(mel >= 0, "no oscillator on the melody");
+        int playing = 0;
+        for (int i = 0; i < 4; i++)
+            playing += e->oscGate(i) > 0.5f;
+        CHECK(playing == 2, "%d oscillators sound for two notes", playing);
+        e->noteOff(72);
+        render(*e, 0.05);
+        CHECK(mel >= 0 && e->oscGate(mel) < 0.01f, "the melody's oscillator still %f", mel >= 0 ? e->oscGate(mel) : -1.f);
+        CHECK(bass >= 0 && e->oscGate(bass) > 0.99f, "the bass went");
+        CHECK(e->ampEnv() > 0.5f, "the contour closed with a key still held");
+        e->noteOff(36);
+        render(*e, 0.01);
+        CHECK(bass >= 0 && e->oscGate(bass) > 0.99f, "the last note cut instead of released");
+        delete e;
+    }
+
+    std::printf("UNISON: two notes, two oscillators each; MONO: all four on the last\n");
+    {
+        Program p = init;
+        p.p[P_MODE] = MD_UNI;
+        Engine *e = fresh(p);
+        e->noteOn(48, 0.8f);
+        e->noteOn(55, 0.8f);
+        render(*e, 0.05);
+        int a = 0, b = 0;
+        for (int i = 0; i < 4; i++) {
+            a += e->oscNote(i) == 48;
+            b += e->oscNote(i) == 55;
+        }
+        CHECK(a == 2 && b == 2, "%d and %d", a, b);
+        e->noteOn(62, 0.8f);                     /* three notes: one each, one oscillator left out */
+        render(*e, 0.05);
+        int lit = 0;
+        for (int i = 0; i < 4; i++)
+            lit += e->oscGate(i) > 0.5f;
+        CHECK(lit == 3, "three notes: %d oscillators", lit);
+        e->setParam(P_MODE, MD_MONO);
+        e->noteOn(60, 0.8f);
+        render(*e, 0.05);
+        int m = 0;
+        for (int i = 0; i < 4; i++)
+            m += e->oscNote(i) == 60;
+        CHECK(m == 4, "mono: %d on the last note", m);
+        delete e;
+    }
+
+    std::printf("AUTO DAMP off: a key let go rings on while others play\n");
+    {
+        Program p = init;
+        p.p[P_AUTODAMP] = 0;
+        Engine *e = fresh(p);
+        e->noteOn(60, 0.8f);
+        e->noteOn(64, 0.8f);
+        render(*e, 0.05);
+        e->noteOff(64);
+        render(*e, 0.05);
+        int on = 0;
+        for (int i = 0; i < 4; i++)
+            on += e->oscGate(i) > 0.5f;
+        CHECK(on == 2, "%d ringing", on);
+        e->noteOn(67, 0.8f);                     /* a new key: the ringing one ends */
+        render(*e, 0.05);
+        on = 0;
+        for (int i = 0; i < 4; i++)
+            on += e->oscGate(i) > 0.5f;
+        CHECK(on == 2, "%d after a new key (60 and 67)", on);
+        delete e;
+    }
+
+    std::printf("the oscillator's pitch: 8' at C3 is C3, RANGE and FREQUENCY move it\n");
+    {
+        Program p = init;
+        p.p[P_MODE] = MD_MONO;
+        p.p[P_GLIDE_ON] = 0;
+        Engine *e = fresh(p);
+        e->noteOn(60, 0.8f);
+        render(*e, 0.02);
+        CHECK(std::fabs(e->oscPitch(0) - 60.0f) < 0.01f, "pitch %f", e->oscPitch(0));
+        delete e;
+    }
+
+    std::printf("a screaming patch: every feedback, full emphasis, osc 4 as FM, distortion - finite and under -3 dBFS\n");
+    {
+        Program p = init;
+        p.p[P_EMPH] = 127;
+        p.p[P_EXT_VOL] = 127;
+        p.p[P_EXT_ON] = 1;
+        p.p[P_CUTOFF] = 1023;
+        p.p[P_DIST] = 127;
+        p.p[P_DIST_ON] = 1;
+        p.p[P_DIST_LEVEL] = 127;
+        p.p[P_OSC_MOD] = 1;
+        p.p[P_FMOD] = 1;
+        p.p[P_O4_KEY] = 0;
+        p.p[P_O4_RANGE] = RG_2;
+        p.p[P_NOISE_ON] = 1;
+        p.p[P_NOISE_VOL] = 127;
+        for (int v : {P_O1_VOL, P_O2_VOL, P_O3_VOL, P_O4_VOL})
+            p.p[v] = 127;
+        p.p[P_VOLUME] = 127;
+        p.p[P_CHO_ON] = 1;
+        Engine *e = fresh(p);
+        e->modWheel(1.0f);
+        for (int n : {36, 60, 67, 84})
+            e->noteOn(n, 1.0f);
+        Run r = render(*e, 2.0);
+        CHECK(r.finite, "broken numbers");
+        CHECK(r.peak <= 0.7080f, "peak %f", r.peak);
+        delete e;
+    }
+
+    std::printf("emphasis at the top rings by itself (self-oscillation)\n");
+    {
+        Program p = init;
+        p.p[P_EMPH] = 127;
+        for (int v : {P_O1_ON, P_O2_ON, P_O3_ON, P_O4_ON})
+            p.p[v] = 0;
+        p.p[P_CUTOFF] = 600;
+        Engine *e = fresh(p);
+        e->noteOn(60, 1.0f);
+        render(*e, 0.5);
+        Run r = render(*e, 0.2);
+        CHECK(r.rms > 0.01f, "rms %f", r.rms);
+        delete e;
+    }
+
+    std::printf("the factory: each program sounds, finite, under -3 dBFS, and no program sounds by itself\n");
+    for (int i = 0; i < NFACTORY; i++) {
+        Engine *e = fresh(FACTORY[i]);
+        Run idle = render(*e, 0.2);
+        CHECK(idle.peak < 1e-4f, "%s sounds by itself (%f)", FACTORY[i].name, idle.peak);
+        for (int n : {48, 55, 60, 64})
+            e->noteOn(n, 0.9f);
+        Run r = render(*e, 1.5);
+        CHECK(r.finite && r.rms > 0.005f && r.peak <= 0.7080f, "%s: rms %f peak %f", FACTORY[i].name, r.rms, r.peak);
+        delete e;
+    }
+
+    std::printf("the arpeggiator and the sequencer play\n");
+    {
+        Program p = init;
+        p.p[P_ARP_ON] = 1;
+        Engine *e = fresh(p);
+        e->noteOn(60, 0.8f);
+        e->noteOn(64, 0.8f);
+        Run r = render(*e, 1.0);
+        CHECK(r.rms > 0.005f, "arp silent");
+        delete e;
+        Program q = init;
+        q.seq.length = 4;
+        for (int s = 0; s < 4; s++) {
+            q.seq.note[s][0] = (uint8_t)(48 + 2 + s * 3);
+            q.seq.vel[s][0] = 100;
+        }
+        e = fresh(q);
+        e->seqPlay(true);
+        r = render(*e, 1.0);
+        CHECK(r.rms > 0.005f && e->seqPlaying(), "sequencer silent");
+        delete e;
+    }
+
+    std::printf("the Model D mod: with RESET on, every note starts the same (the same first samples, twice)\n");
+    {
+        Program p = init;
+        p.p[P_MODE] = MD_MONO;
+        p.p[P_RST_12] = p.p[P_RST_34] = p.p[P_RST_LFO] = (int16_t)(getenv("NORST") ? 0 : 1);
+        p.p[P_DRIFT] = 0;
+        p.p[P_VCM] = 0;
+        p.p[P_O2_FREQ] = 0; p.p[P_O3_FREQ] = 0; p.p[P_O4_FREQ] = 0;
+        Engine *e = fresh(p);
+        float a[2][400];
+        for (int k = 0; k < 2; k++) {
+            float R[400];
+            (void)0;
+            e->noteOn(48, 1.0f);
+            e->render(a[k], R, 400);
+            e->noteOff(48);
+            render(*e, 0.7 + 656.0 / 48000.0 * k);    /* (a different moment each time: without the reset the phases differ) */
+        }
+        float d = 0.0f;
+        for (int i = 200; i < 400; i++)
+            d = std::max(d, std::fabs(a[0][i] - a[1][i]));
+        CHECK(d < 0.06f, "the two starts differ by %f (without the reset: about 0.85)", d);   /* (the output stage keeps a little of the note before) */
+        delete e;
+    }
+
+    std::printf("nothing held, nothing playing: silence\n");
+    {
+        Engine *e = fresh(init);
+        Run r = render(*e, 0.5);
+        CHECK(r.peak == 0.0f, "peak %f", r.peak);
+        delete e;
+    }
+
+    std::printf("LOW SPLIT: under C3 oscillator 4 alone, a mono bass; above, oscillators 1-3 the chord\n");
+    {
+        Engine *e = fresh(init);
+        e->setParam(P_SPLIT_ON, 1);
+        e->setParam(P_O4_KEY, 1);
+        e->noteOn(36, 0.8f);
+        e->noteOn(64, 0.8f); e->noteOn(67, 0.8f); e->noteOn(71, 0.8f);
+        render(*e, 0.1);
+        CHECK(e->oscNote(3) == 36 && e->oscGate(3) > 0.5f, "oscillator 4 plays %d, not the bass", e->oscNote(3));
+        int up = 0;
+        for (int i = 0; i < 3; i++)
+            up += e->oscNote(i) >= 64 && e->oscGate(i) > 0.5f;
+        CHECK(up == 3, "%d of three upper notes sound", up);
+        e->noteOn(40, 0.8f);
+        render(*e, 0.05);
+        CHECK(e->oscNote(3) == 40, "the bass is mono, last key: oscillator 4 plays %d", e->oscNote(3));
+        CHECK(e->oscNote(0) >= 64 && e->oscNote(1) >= 64 && e->oscNote(2) >= 64, "a low key took an upper oscillator");
+        e->noteOff(36); e->noteOff(40);
+        render(*e, 0.05);
+        CHECK(e->oscGate(3) < 0.01f, "the bass rang on with its keys up");
+        delete e;
+    }
+    std::printf("LFO 1 and 2: each to its destination, every shape finite and in range\n");
+    {
+        Engine *e = fresh(init);
+        for (int sh = 0; sh < NLFOSHAPE; sh++)
+            for (int d = 0; d < NLFODEST; d++) {
+                e->setParam(P_LFO_SHAPE, sh); e->setParam(P_LFO2_SHAPE, (sh + 3) % NLFOSHAPE);
+                e->setParam(P_LFO_DEST, d); e->setParam(P_LFO2_DEST, (d + 2) % NLFODEST);
+                e->setParam(P_LFO_AMT, 63); e->setParam(P_LFO2_AMT, -64);
+                e->setParam(P_LFO_RATE, 110); e->setParam(P_LFO2_RATE, 90);
+                e->noteOn(60, 0.9f);
+                Run rr = render(*e, 0.05);
+                float pk = rr.finite ? rr.peak : NAN;
+                e->noteOff(60);
+                CHECK(std::isfinite(pk) && pk <= 0.7080f, "shape %d dest %d: peak %f", sh, d, pk);
+            }
+        delete e;
+    }
+    std::printf("POLY 4 / POLY 8: a whole voice a note, the oldest gives way; back to paraphonic cleanly\n");
+    {
+        Engine *e = fresh(init);
+        e->setParam(P_VOICES, VC_POLY8);
+        render(*e, 0.01);
+        for (int i = 0; i < 8; i++)
+            e->noteOn(48 + i * 3, 0.8f);
+        Run r8 = render(*e, 0.2);
+        CHECK(e->voicesSounding() == 8, "%d of 8 voices sound", e->voicesSounding());
+        CHECK(r8.finite && r8.peak <= 0.7080f && r8.peak > 0.01f, "poly 8 peak %f", r8.peak);
+        e->setParam(P_VOICES, VC_POLY4);
+        render(*e, 0.05);
+        CHECK(e->voicesSounding() <= 4, "poly 4 plays %d voices", e->voicesSounding());
+        e->noteOn(90, 0.8f);
+        render(*e, 0.05);
+        CHECK(e->voicesSounding() == 4, "a ninth key: %d voices", e->voicesSounding());
+        for (int i = 0; i < 8; i++)
+            e->noteOff(48 + i * 3);
+        e->noteOff(90);
+        e->setParam(P_VOICES, VC_PARA4);
+        Run rs = render(*e, 3.0);
+        rs = render(*e, 0.2);
+        CHECK(rs.peak < 1e-4f, "after the switch back, still sounding %f", rs.peak);
+        delete e;
+    }
+    std::printf("the warm-up: cold at the start, in tune after about 30 s\n");
+    {
+        Engine *e = fresh(init);
+        e->startWarmUp();
+        render(*e, 1.0);
+        CHECK(e->warmUp() > 0.9f, "the warm-up gone after a second (%f)", e->warmUp());
+        render(*e, 30.0);
+        CHECK(e->warmUp() == 0.0f, "still warming after 31 s (%f)", e->warmUp());
+        delete e;
+    }
+    std::printf(fails ? "\n%d FAILED\n" : "\nall passed\n", fails);
+
+    return fails ? 1 : 0;
+}

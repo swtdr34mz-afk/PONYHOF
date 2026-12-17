@@ -1,3 +1,14 @@
 # PONYHOF – changes
 
-The newest first. Pull requests put their notes under "## Unreleased
+The newest first. Pull requests put their notes under "## Unreleased", each point on one line (the notes go into the
+Discord post as they are; `[minor]` / `[major]` on a line for a bigger version step, `<!-- no-announce -->` for no
+post), and leave VERSION alone. After the merge into main the release is made by itself (auto-release.yml).
+
+## Unreleased
+- [major] First version: a paraphonic synth in the spirit of the Behringer Poly D - four oscillators with the Minimoog's six waveforms, MONO / UNISON / POLY with AUTO DAMP, the 24 dB ladder with EMPHASIS up to self-oscillation, filter and loudness contours, MODULATION MIX, feedback, distortion, the Juno-style chorus I / II / I+II, a big hall, arpeggiator and a 32-step sequencer.
+- The Model D reset mod built in: each gate can restart oscillators 1+2, 3+4 and the LFO, so every note starts the same.
+- VOICES: Paraphonic 4 (the four oscillators shared), Poly 4 and Poly 8 (a whole voice per note, each with its own voice card).
+- Two extra LFOs on the strip: rate, amount, eight shapes (triangle, shark, saw, ramp, square, wide and narrow pulse, sample & hold) and a destination each.
+- LOW SPLIT: under the split point (C3 by default) oscillator 4 plays a mono bass, above it oscillators 1-3 play the chords.
+- Warm-up on start: about 30 seconds out of tune like a cold analog synth, shown in the display; can be switched off in GLOBALS.
+- Chorus: I and II in stereo, I+II in mono as on the original, the bucket brigade's clock and a faint hiss that sits under the playing.

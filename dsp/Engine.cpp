@@ -1,0 +1,1303 @@
+/* SPDX-License-Identifier: MPL-2.0
+ * Copyright (C) 2026 swtdr34mz (the band-limited steps and the half-band from F1VE) */
+#include "Engine.h"
+#include <algorithm>
+#include <cstring>
+#include <vector>
+
+namespace f5
+{
+/* ------------------------------------------------------------------ tables --- */
+const float *blepTables()
+{
+    /* a Kaiser-windowed sinc (cutoff 0.9 of Nyquist, beta 8) over 16 samples, integrated once (the band-limited step)
+     * and its residual once more (the ramp's), 1024 points a sample. Made once, shared */
+    static const std::vector<float> t = [] {
+        const int H = BL_H, OS = BL_OS, N = BL_N;
+        const double fc = 0.9, beta = 8.0, pi = 3.14159265358979323846;
+        auto i0 = [](double x) {
+            double s = 1, term = 1;
+            for (int k = 1; k < 60; k++) {
+                term *= (x / (2 * k)) * (x / (2 * k));
+                s += term;
+            }
+            return s;
+        };
+        std::vector<double> h(N), B(N), R(N);
+        for (int i = 0; i < N; i++) {
+            double x = -H + (double)i / OS, r = x / H;
+            double w = std::fabs(r) <= 1 ? i0(beta * std::sqrt(1 - r * r)) / i0(beta) : 0;
+            double sc = x == 0 ? 1.0 : std::sin(pi * fc * x) / (pi * fc * x);
+            h[i] = fc * sc * w;
+        }
+        double acc = 0;
+        B[0] = 0;
+        for (int i = 1; i < N; i++)
+            B[i] = (acc += 0.5 * (h[i - 1] + h[i]) / OS);
+        double total = B[2 * H * OS];
+        for (int i = 0; i < N; i++)
+            B[i] /= total;
+        acc = 0;
+        R[0] = 0;
+        for (int i = 1; i < N; i++) {
+            double x0 = -H + (double)(i - 1) / OS, x1 = -H + (double)i / OS;
+            double e0 = B[i - 1] - (x0 >= 0 ? 1.0 : 0.0), e1 = B[i] - (x1 >= 0 ? 1.0 : 0.0);
+            if (x0 < 0 && x1 >= 0)
+                e0 = B[i - 1];
+            R[i] = (acc += 0.5 * (e0 + e1) / OS);
+        }
+        double drift = R[2 * H * OS];
+        std::vector<float> out(2 * N);
+        for (int i = 0; i < N; i++) {
+            out[i] = (float)B[i];
+            out[N + i] = (float)(R[i] - drift * std::min(1.0, (double)i / (2 * H * OS)));
+        }
+        out[N - 1] = 1.0f;
+        out[2 * N - 1] = 0.0f;
+        return out;
+    }();
+    return t.data();
+}
+
+namespace
+{
+enum { K_ARP = 1000, K_SEQ = 2000 };
+const float RANGE_SEMIS[NRANGE] = {-84.0f, -24.0f, -12.0f, 0.0f, 12.0f, 24.0f};
+const float DIV_SPB[NDIVIDE] = {0.5f, 1, 2, 4.0f / 3.0f, 3, 4, 6, 8};       /* steps a beat */
+
+/* a soft clip, tanh-like, exact enough and cheap (|x| > 3: the rail) */
+inline float tanhA(float x)
+{
+    x = clampf(x, -3.0f, 3.0f);
+    float x2 = x * x;
+    return x * (27.0f + x2) / (27.0f + 9.0f * x2);
+}
+/* the Minimoog's six, as the oscillator's three parts */
+void setWave(OWave &w, int wf)
+{
+    w.wTri = w.wSaw = w.wPul = 0.0f;
+    w.pw = 0.5f;
+    switch (wf) {
+    case WF_TRI: w.wTri = 1.0f; break;
+    case WF_SHARK: w.wTri = 0.55f; w.wSaw = 0.5f; break;          /* the shark tooth: a ramp up, a steeper one down */
+    case WF_SAW: w.wSaw = 1.0f; break;
+    case WF_SQUARE: w.wPul = 0.9f; break;
+    case WF_WIDE: w.wPul = 0.9f; w.pw = 0.30f; break;
+    default: w.wPul = 0.9f; w.pw = 0.10f; break;
+    }
+    w.dc = 2.0f * w.pw - 1.0f;
+}
+} // namespace
+
+/* ------------------------------------------------------------------- setup --- */
+Engine::Engine()
+{
+    programInit(prog);
+    tab = blepTables();
+    std::memset(keys, 0, sizeof keys);
+    for (int i = 0; i < NOSC; i++)
+        setWave(O[i].w, WF_SAW);
+}
+
+Engine::~Engine()
+{
+    for (auto *v : sub)
+        delete v;
+}
+
+void Engine::prepare(double sampleRate)
+{
+    if (!isVoice) {
+        for (int v = 0; v < NSUB; v++) {
+            if (sub[v] == nullptr) {
+                sub[v] = new Engine();
+                sub[v]->isVoice = true;
+                sub[v]->voiceIdx = v + 1;
+                sub[v]->driftSeed ^= 0x9E3779B9u * (uint32_t)(v + 1);
+                sub[v]->noiseSeed ^= 0x85EBCA6Bu * (uint32_t)(v + 1);
+            }
+            sub[v]->prepare(sampleRate);
+            subId[v] = -1;
+            subNote[v] = -1;
+        }
+    }
+    sr = (float)sampleRate;
+    sr2 = 2.0f * sr;
+    for (auto &o : O) {
+        o.o.clear();
+        o.g = o.gt = 0.0f;
+    }
+    std::memset(fs, 0, sizeof fs);
+    fb = 0.0f;
+    hbL = HalfBand();
+    hbR = HalfBand();
+    choL.alloc((int)(0.02f * sr) + 8);
+    choR.alloc((int)(0.02f * sr) + 8);
+    hall.prepare(sr, 1.7f);
+    hallMix = 0.0f;
+    dcK = 1.0f - 2.0f * PI * 8.0f / sr;
+    hfK = 1.0f - std::exp(-2.0f * PI * 5000.0f / sr);
+    limK = 1.0f - std::exp(-1.0f / (0.15f * sr));
+    limA = 1.0f - std::exp(-1.0f / (0.0008f * sr));
+    limG = 1.0f;
+    smOk = false;
+    smCut = false;
+    envF = envA = 0.0f;
+    stF = stA = 0;
+    gpos = CH;
+    {   /* each oscillator its own way out of tune while cold (fixed per voice, a third to half a semitone) */
+        uint32_t ws = 0xC0FFEE11u ^ (0x27D4EB2Fu * (uint32_t)(voiceIdx + 1));
+        for (int i = 0; i < NOSC; i++)
+            warmDet[i] = rndF(ws) * 0.35f + (rndF(ws) > 0.0f ? 0.12f : -0.12f);
+    }
+}
+
+void Engine::setProgram(const Program &p)
+{
+    if (playing)
+        seqPlay(false);
+    prog = p;
+    prog.p[P_SEQ_PLAY] = 0;
+    rec = false;
+    seqTrans = 0;
+    assign();
+}
+void Engine::setParam(int p, int v)
+{
+    if (p < 0 || p >= NPARAM)
+        return;
+    int old = prog.p[p];
+    prog.p[p] = (int16_t)clampf((float)v, (float)PARAMS[p].lo, (float)PARAMS[p].hi);
+    if ((p == P_MODE || p == P_O4_KEY) && old != prog.p[p]) {
+        for (auto &o : O)
+            o.id = -1;
+        assign();
+    }
+    if (p == P_ARP_ON && old != prog.p[p] && !prog.p[p]) {
+        stop(K_ARP);
+        arpN = 0;
+        arpI = -1;
+        arpLatched = false;
+        for (int i = 0; i < nKeys; i++)
+            start(keys[i], keys[i], keyVel[i]);
+    }
+}
+
+/* ------------------------------------------------------------------- notes --- */
+void Engine::noteOn(int note, float vel)
+{
+    if (note < 0 || note > 127)
+        return;
+    if (keyCount[note] < 255)
+        keyCount[note]++;
+    key(note, vel, true);
+}
+void Engine::noteOff(int note)
+{
+    if (note < 0 || note > 127)
+        return;
+    if (keyCount[note] > 1) {                    /* (a DAW's note-on again before the note-off: the new one stays) */
+        keyCount[note]--;
+        return;
+    }
+    keyCount[note] = 0;
+    key(note, 0.0f, false);
+}
+
+void Engine::key(int note, float vel, bool down)
+{
+    int at = -1;
+    for (int i = 0; i < nKeys; i++)
+        if (keys[i] == note)
+            at = i;
+    if (down) {
+        if (at >= 0)
+            return;
+        bool wasHeld = nKeys > 0;
+        if (playing && rec) {                    /* RECORD held while it plays: a key transposes (C3 as recorded) */
+            seqTrans = note - 60;
+            return;
+        }
+        if (nKeys < NKEYS) {
+            keys[nKeys] = (int8_t)note;
+            keyVel[nKeys++] = vel;
+        }
+        if (rec) {
+            SeqData &s = prog.seq;
+            if (recFresh) {
+                for (int k = 0; k < SEQ_NOTES; k++)
+                    s.note[recStep][k] = PN_REST;
+                s.accent[recStep] = 0;
+                recFresh = false;
+            }
+            for (int k = 0; k < SEQ_NOTES; k++)
+                if (s.note[recStep][k] == PN_REST) {
+                    s.note[recStep][k] = (uint8_t)(note + 2);
+                    s.vel[recStep][k] = (uint8_t)clampf(vel * 127.0f, 1.0f, 127.0f);
+                    break;
+                }
+            recHeld++;
+        }
+        if (P[P_ARP_ON] && !playing) {
+            if (arpLatched && !wasHeld)
+                arpLatched = false;              /* a new chord: the old one goes */
+            arpRebuild();
+            if (arpI < 0 && !(hostSync && hostPlaying)) {
+                pos = 0.0;
+                stepIdx = 0;
+                stepHigh = true;
+                arpStep();
+            }
+            return;
+        }
+        start(note, note, vel);
+    } else {
+        if (at < 0)
+            return;
+        for (int i = at; i < nKeys - 1; i++) {
+            keys[i] = keys[i + 1];
+            keyVel[i] = keyVel[i + 1];
+        }
+        nKeys--;
+        if (rec && recHeld > 0 && --recHeld == 0) {
+            recStep = (recStep + 1) % SEQ_STEPS;
+            prog.seq.length = (uint8_t)std::max<int>(prog.seq.length, recStep == 0 ? SEQ_STEPS : recStep);
+            recFresh = true;
+        }
+        if (P[P_ARP_ON] && !playing) {
+            stop(note);
+            if (holdOn || susOn) {
+                arpLatched = true;
+                return;
+            }
+            arpRebuild();
+            return;
+        }
+        stop(note);
+    }
+}
+
+void Engine::start(int id, int note, float vel)
+{
+    for (int i = 0; i < nAct; i++)
+        if (act[i].id == id) {                   /* (struck again: to the end, as the newest) */
+            for (int j = i; j < nAct - 1; j++)
+                act[j] = act[j + 1];
+            nAct--;
+            break;
+        }
+    if (nAct >= NACT) {
+        for (int j = 0; j < nAct - 1; j++)
+            act[j] = act[j + 1];
+        nAct--;
+    }
+    /* AUTO DAMP off: the notes let go rang on; a new key ends them (the manual: "until all the keys are released
+       or a new key is pressed") */
+    for (int i = 0; i < nAct;)
+        if (act[i].ring) {
+            for (int j = i; j < nAct - 1; j++)
+                act[j] = act[j + 1];
+            nAct--;
+        } else
+            i++;
+    act[nAct++] = {id, note, mpe ? noteCh : 0, vel, false, false};
+    lastVel = vel;
+    /* UNISON and POLY: one envelope for all, struck again by each new key */
+    if (gateOn && P[P_MODE] != MD_MONO)
+        stF = stA = 1;
+    assign();
+}
+
+void Engine::stop(int id)
+{
+    for (int i = 0; i < nAct; i++)
+        if (act[i].id == id) {
+            if ((susOn || holdOn) && id < K_ARP) {
+                act[i].sus = true;
+                return;
+            }
+            bool others = false;
+            for (int j = 0; j < nAct; j++)
+                others |= j != i && !act[j].ring;
+            if (!P[P_AUTODAMP] && P[P_MODE] != MD_MONO && others && id < K_ARP) {
+                act[i].ring = true;              /* (AUTO DAMP off: it rings on while others are held) */
+                return;
+            }
+            for (int j = i; j < nAct - 1; j++)
+                act[j] = act[j + 1];
+            nAct--;
+            if (!others)
+                nAct = 0;                        /* (the last key: the ringing ones into the release with it) */
+            assign();
+            return;
+        }
+}
+
+/* the oscillators shared out among the notes, as the MODE says */
+float Engine::lfoShape(float ph, float prevPh, int shape, int which)
+{
+    switch (shape) {
+    case LS_SHARK: return std::sin(2.0f * PI * ph);
+    case LS_SAW: return 2.0f * ph - 1.0f;
+    case LS_RAMP: return 1.0f - 2.0f * ph;
+    case LS_SQUARE: return ph < 0.5f ? 1.0f : -1.0f;
+    case LS_WIDE: return ph < 0.75f ? 1.0f : -1.0f;
+    case LS_NARROW: return ph < 0.1f ? 1.0f : -1.0f;
+    case LS_SH:
+        if (ph < prevPh)                         /* (a new value each cycle) */
+            lfoSH[which] = rndF(shSeed);
+        return lfoSH[which];
+    default: return ph < 0.5f ? 4.0f * ph - 1.0f : 3.0f - 4.0f * ph;
+    }
+}
+
+void Engine::assign()
+{
+    if (!isVoice && polyN > 0 && sub[0] != nullptr) {
+        polyAssign();
+        return;
+    }
+    int ks[NOSC], nk = 0;
+    for (int i = 0; i < NOSC; i++)
+        if (i < 3 || P[P_O4_KEY])
+            ks[nk++] = i;
+    if (!P[P_O4_KEY]) {
+        O[3].id = -1;
+        O[3].note = -1;
+        O[3].gt = 1.0f;                          /* (oscillator 4 off the keyboard: always there, the VCA decides) */
+    }
+    auto give = [&](Osc &o, const Act &a) {
+        bool fresh = o.id != a.id || o.note != a.note;
+        o.id = a.id;
+        o.ch = a.ch;
+        o.vel = a.vel;
+        o.mbend = a.ch ? chBend[a.ch] : 0.0f;
+        o.target = (float)a.note;
+        if (fresh) {
+            bool glide = P[P_GLIDE_ON] && (o.note >= 0 || P[P_MODE] == MD_MONO) && o.g > 0.001f;
+            if (!glide)
+                o.pitch = o.target;
+            o.note = a.note;
+            o.age = ++ageN;
+            int idx = (int)(&o - O);
+            if (P[idx < 2 ? P_RST_12 : P_RST_34])
+                o.reset = true;                  /* (the Model D mod: a new note, the oscillator from the start) */
+        }
+        o.gt = 1.0f;
+    };
+    int mode = P[P_MODE];
+    if (P[P_SPLIT_ON]) {
+        /* LOW SPLIT: under the split point oscillator 4 alone, a mono bass (the last key down); above it oscillators
+           1-3 share the chords, each its own note */
+        const int sp = P[P_SPLIT_NOTE];
+        int lo = -1;
+        for (int i = 0; i < nAct; i++)
+            if (act[i].note < sp)
+                lo = i;
+        if (lo >= 0)
+            give(O[3], act[lo]);
+        else {
+            O[3].id = -1;
+            O[3].gt = 0.0f;
+        }
+        int hi[NACT], nh = 0;
+        for (int i = 0; i < nAct; i++)
+            if (act[i].note >= sp)
+                hi[nh++] = i;
+        for (int j = 0; j < 3; j++) {            /* (an oscillator whose note is gone lets go) */
+            bool in = false;
+            for (int i = 0; i < nh; i++)
+                in |= act[hi[i]].id == O[j].id;
+            if (!in) {
+                O[j].id = -1;
+                O[j].gt = 0.0f;
+            }
+        }
+        for (int i = std::max(0, nh - 3); i < nh; i++) {
+            const Act &a = act[hi[i]];
+            int have = -1;
+            for (int j = 0; j < 3; j++)
+                if (O[j].id == a.id)
+                    have = j;
+            if (have < 0)
+                for (int j = 0; j < 3 && have < 0; j++)
+                    if (O[j].id < 0)
+                        have = j;
+            if (have < 0) {                      /* (all busy: the oldest gives way) */
+                uint32_t ba = 0xFFFFFFFFu;
+                for (int j = 0; j < 3; j++)
+                    if (O[j].age < ba) { ba = O[j].age; have = j; }
+            }
+            give(O[have], a);
+        }
+        return;
+    }
+    if (nAct > 0) {
+        if (mode == MD_MONO) {
+            for (int j = 0; j < nk; j++)
+                give(O[ks[j]], act[nAct - 1]);
+        } else if (mode == MD_UNI) {
+            /* the manual's: one note all four, two notes two each, three notes one each (one left out), four one each */
+            int n = std::min(nAct, nk);
+            const Act *sel = act + (nAct - n);
+            for (int j = 0; j < nk; j++) {
+                if (2 * n <= nk)
+                    give(O[ks[j]], sel[j * n / nk]);
+                else if (j < n)
+                    give(O[ks[j]], sel[j]);
+                else {
+                    O[ks[j]].id = -1;
+                    O[ks[j]].gt = 0.0f;
+                }
+            }
+        } else {
+            /* POLY: the oscillators keep their notes; a note without one takes a free one, else the oldest */
+            for (int j = 0; j < nk; j++) {
+                Osc &o = O[ks[j]];
+                bool in = false;
+                for (int i = 0; i < nAct; i++)
+                    in |= act[i].id == o.id;
+                if (!in)
+                    o.id = -1;
+            }
+            int first = std::max(0, nAct - nk);  /* (more notes than oscillators: the newest play) */
+            for (int i = first; i < nAct; i++) {
+                int have = -1;
+                for (int j = 0; j < nk; j++)
+                    if (O[ks[j]].id == act[i].id)
+                        have = ks[j];
+                if (have >= 0) {
+                    give(O[have], act[i]);
+                    continue;
+                }
+                int best = -1;
+                uint32_t ba = 0xFFFFFFFFu;
+                for (int j = 0; j < nk; j++) {   /* a free one, the longest free (the one that played this note first) */
+                    Osc &o = O[ks[j]];
+                    if (o.id >= 0)
+                        continue;
+                    uint32_t a = (uint32_t)j;      /* (the manual: one note osc 1, two notes 1 and 2 ...) */
+                    if (a < ba) {
+                        ba = a;
+                        best = ks[j];
+                    }
+                }
+                if (best < 0)
+                    for (int j = 0; j < nk; j++) {
+                        Osc &o = O[ks[j]];
+                        bool newer = false;          /* (never one of the notes kept this round) */
+                        for (int q = first; q < i; q++)
+                            newer |= act[q].id == o.id;
+                        if (!newer && o.age < ba) {
+                            ba = o.age;
+                            best = ks[j];
+                        }
+                    }
+                if (best >= 0)
+                    give(O[best], act[i]);
+            }
+        }
+        /* a keyed oscillator without a note while others play: AUTO DAMP silences it, else it rings on */
+        for (int j = 0; j < nk; j++) {
+            Osc &o = O[ks[j]];
+            if (o.id < 0)
+                o.gt = P[P_AUTODAMP] ? 0.0f : o.gt;
+        }
+        keyNote = act[nAct - 1].note;
+        if (!gateOn) {                           /* the first key: the contours start */
+            gateOn = true;
+            stF = stA = 1;
+            accent = 0.0f;
+            for (int i = 0; i < NOSC; i++)       /* the gate: the oscillators the mod's switches name, the LFO */
+                if (P[i < 2 ? P_RST_12 : P_RST_34])
+                    O[i].reset = true;
+            if (P[P_RST_LFO])
+                lfoPh = 0.25f;                   /* (the triangle from its middle, rising) */
+        }
+    } else {
+        for (int j = 0; j < nk; j++)
+            O[ks[j]].id = -1;                    /* (all of them go on into the release) */
+        gateOn = false;
+        stF = stA = 0;
+    }
+}
+
+void Engine::sustain(bool on)
+{
+    susOn = on;
+    if (!on && !holdOn) {
+        bool any = false;
+        for (int i = 0; i < nAct;)
+            if (act[i].sus) {
+                for (int j = i; j < nAct - 1; j++)
+                    act[j] = act[j + 1];
+                nAct--;
+                any = true;
+            } else
+                i++;
+        if (any)
+            assign();
+        if (arpLatched) {
+            arpLatched = false;
+            arpRebuild();
+        }
+    }
+}
+void Engine::hold(bool on)
+{
+    holdOn = on;
+    if (!on)
+        sustain(susOn);
+}
+void Engine::bend(float v) { bendV = clampf(v, -1.0f, 1.0f); }
+void Engine::mpeBend(int ch, float x)
+{
+    if (!mpe || ch < 2 || ch > 16) {
+        bend(x);
+        return;
+    }
+    chBend[ch] = clampf(x, -1.0f, 1.0f);
+    for (auto &o : O)
+        if (o.id >= 0 && o.ch == ch)
+            o.mbend = chBend[ch];
+}
+void Engine::mpePressure(int ch, float x)
+{
+    (void)ch;
+    pressure(x);                                 /* (one filter: the pressure is everyone's) */
+}
+void Engine::mpeSlide(int, float) {}
+void Engine::modWheel(float v) { mwV = clampf(v, 0.0f, 1.0f); }
+void Engine::pressure(float v) { prV = clampf(v, 0.0f, 1.0f); }
+void Engine::expression(float v) { exV = clampf(v, 0.0f, 1.0f); }
+
+void Engine::allOff()
+{
+    for (auto &k : keyCount)
+        k = 0;
+    nKeys = 0;
+    arpN = 0;
+    arpI = -1;
+    arpLatched = false;
+    recHeld = 0;
+    nAct = 0;
+    seqSounding = false;
+    assign();
+    for (auto *v : sub)
+        if (v != nullptr)
+            v->allOff();
+}
+void Engine::panic()
+{
+    allOff();
+    envF = envA = 0.0f;
+    for (auto &o : O) {
+        o.o.clear();
+        o.g = o.gt = 0.0f;
+        o.note = -1;
+    }
+    std::memset(fs, 0, sizeof fs);
+    fb = 0.0f;
+    hbL = HalfBand();
+    hbR = HalfBand();
+    choL.clear();
+    choR.clear();
+    hall.clear();
+    smOk = false;
+    playing = false;
+    prog.p[P_SEQ_PLAY] = 0;
+    limG = 1.0f;
+}
+
+void Engine::host(bool playing_, double ppq, double bpm, bool sync)
+{
+    hostSync = sync;
+    if (bpm > 10.0)
+        hostBpm = bpm;
+    if (playing_ && !hostPlaying) {
+        stepIdx = -1;
+        pStep = -1;
+    }
+    hostPlaying = playing_;
+    hostPpq = ppq;
+    if (sync && playing_)
+        pos = ppq;
+}
+
+/* ----------------------------------------------------------------- the sequencer --- */
+void Engine::seqStopAll()
+{
+    for (int k = 0; k < SEQ_NOTES; k++)
+        stop(K_SEQ + k);
+    seqSounding = false;
+}
+void Engine::seqPlay(bool on)
+{
+    if (on == playing)
+        return;
+    playing = on;
+    prog.p[P_SEQ_PLAY] = on ? 1 : 0;
+    if (on) {
+        pStep = -1;
+        if (rec) {
+            rec = false;
+            recHeld = 0;
+        }
+        if (!hostSync) {
+            pos = 0.0;
+            stepIdx = 0;
+            stepHigh = true;
+            seqStepNext();
+        }
+    } else {
+        seqStopAll();
+        pStep = -1;
+        seqTrans = 0;
+    }
+}
+void Engine::seqRecord(bool on)
+{
+    rec = on;
+    if (on && !playing) {
+        recStep = 0;
+        recHeld = 0;
+        recFresh = true;
+        seqClear(prog.seq);
+    }
+}
+void Engine::seqRest()
+{
+    if (!rec || playing)
+        return;
+    for (int k = 0; k < SEQ_NOTES; k++)
+        prog.seq.note[recStep][k] = PN_REST;
+    recStep = (recStep + 1) % SEQ_STEPS;
+    prog.seq.length = (uint8_t)std::max<int>(prog.seq.length, recStep == 0 ? SEQ_STEPS : recStep);
+    recFresh = true;
+}
+void Engine::seqTie()
+{
+    if (!rec || playing)
+        return;
+    for (int k = 0; k < SEQ_NOTES; k++)
+        prog.seq.note[recStep][k] = k == 0 ? PN_TIE : PN_REST;
+    recStep = (recStep + 1) % SEQ_STEPS;
+    prog.seq.length = (uint8_t)std::max<int>(prog.seq.length, recStep == 0 ? SEQ_STEPS : recStep);
+    recFresh = true;
+}
+void Engine::seqBack()
+{
+    if (rec && recStep > 0) {
+        recStep--;
+        recFresh = true;
+    }
+}
+void Engine::seqAccent()
+{
+    int s = rec ? (recFresh && recStep > 0 ? recStep - 1 : recStep) : -1;
+    if (s >= 0)
+        prog.seq.accent[s] ^= 1;
+}
+void Engine::seqToggleStep(int s)
+{
+    SeqData &d = prog.seq;
+    if (s < 0 || s >= SEQ_STEPS)
+        return;
+    if (s >= d.length) {                         /* past the end: the sequence grows to it, a C3 there */
+        for (int i = d.length; i <= s; i++)
+            for (int k = 0; k < SEQ_NOTES; k++)
+                d.note[i][k] = PN_REST;
+        d.length = (uint8_t)(s + 1);
+    }
+    if (d.note[s][0] == PN_REST) {
+        d.note[s][0] = (uint8_t)(60 + 2);
+        d.vel[s][0] = 100;
+    } else
+        for (int k = 0; k < SEQ_NOTES; k++)
+            d.note[s][k] = PN_REST;
+}
+
+int Engine::seqStep() const { return playing ? pStep : (rec ? recStep : -1); }
+bool Engine::clockBeat() const { return pos - std::floor(pos) < 0.5; }
+
+void Engine::clockChunk()
+{
+    float dt = (float)CH / sr;
+    bpmCur = hostSync ? (float)hostBpm : (float)P[P_BPM];
+    pos += (double)(dt * bpmCur / 60.0f);
+    double x = pos * DIV_SPB[P[P_DIVIDE]];
+    /* SWING: of each pair of steps the first longer (0: even, 100: three quarters) */
+    double sw = 0.5 + 0.25 * (double)P[P_SWING] / 100.0;
+    {
+        double pr = x * 0.5, base = std::floor(pr), f = pr - base;
+        x = base * 2.0 + (f < sw ? f / sw : 1.0 + (f - sw) / (1.0 - sw));
+    }
+    long s = (long)std::floor(x);
+    if (s < stepIdx - 1 || s > stepIdx + 64)
+        stepIdx = s - 1;
+    bool arp = P[P_ARP_ON] && !playing && arpN > 0;
+    double gate = (double)P[P_GATE] / 100.0;
+    if (s != stepIdx) {
+        stepIdx = s;
+        stepHigh = true;
+        if (arp)
+            arpStep();
+        if (playing && !(hostSync && !hostPlaying))
+            seqStepNext();
+        else if (playing && seqSounding)
+            seqStopAll();
+    } else if (stepHigh && x - (double)s >= std::min(gate, 0.98)) {
+        stepHigh = false;
+        if (arpPlaying >= 0) {
+            stop(K_ARP);
+            arpPlaying = -1;
+        }
+        if (playing && pStep >= 0 && gate < 1.0) {
+            const SeqData &sd = prog.seq;
+            int nx = sd.length ? (pStep + 1) % sd.length : 0;
+            if (sd.note[nx][0] != PN_TIE && seqSounding)
+                seqStopAll();
+        }
+    }
+}
+
+void Engine::arpRebuild()
+{
+    if (arpLatched && nKeys == 0)
+        return;
+    arpN = nKeys;
+    for (int i = 0; i < nKeys; i++) {
+        arpNotes[i] = keys[i];
+        arpVel[i] = keyVel[i];
+    }
+    if (arpN == 0) {
+        arpI = -1;
+        if (arpPlaying >= 0) {
+            stop(K_ARP);
+            arpPlaying = -1;
+        }
+    }
+}
+
+void Engine::arpStep()
+{
+    if (arpN == 0)
+        return;
+    if (arpPlaying >= 0) {
+        stop(K_ARP);
+        arpPlaying = -1;
+    }
+    int8_t order[NKEYS];
+    float ov[NKEYS];
+    int n = arpN;
+    for (int i = 0; i < n; i++) {
+        order[i] = arpNotes[i];
+        ov[i] = arpVel[i];
+    }
+    int mode = P[P_ARP_MODE];
+    if (mode != AM_ASSIGN)
+        for (int i = 1; i < n; i++)
+            for (int j = i; j > 0 && order[j] < order[j - 1]; j--) {
+                std::swap(order[j], order[j - 1]);
+                std::swap(ov[j], ov[j - 1]);
+            }
+    int total = n * std::max(1, (int)P[P_ARP_OCT]);
+    switch (mode) {
+    case AM_DOWN: arpI = arpI <= 0 ? total - 1 : arpI - 1; break;
+    case AM_UPDOWN:
+        if (total == 1)
+            arpI = 0;
+        else if (arpI < 0) {
+            arpI = 0;
+            arpDir = 1;
+        } else {
+            arpI += arpDir;
+            if (arpI >= total) {
+                arpI = total - 2;
+                arpDir = -1;
+            } else if (arpI < 0) {
+                arpI = 1;
+                arpDir = 1;
+            }
+        }
+        break;
+    case AM_RANDOM: arpI = (int)(rndU(noiseSeed) % (uint32_t)total); break;
+    default: arpI = arpI + 1 >= total ? 0 : arpI + 1;
+    }
+    if (arpI >= total || arpI < 0)
+        arpI = 0;
+    int note = order[arpI % n] + 12 * (arpI / n);
+    while (note > 127)
+        note -= 12;
+    arpPlaying = note;
+    if (nAct == 0 || P[P_MODE] != MD_POLY)
+        gateOn = false;                          /* (each arp note its own contour) */
+    start(K_ARP, note, ov[arpI % n]);
+}
+
+void Engine::seqStepNext()
+{
+    const SeqData &s = prog.seq;
+    if (s.length == 0)
+        return;
+    pStep = (pStep + 1) % s.length;
+    const uint8_t *st = s.note[pStep];
+    if (st[0] == PN_TIE)
+        return;
+    if (seqSounding)
+        seqStopAll();
+    bool any = false;
+    for (int k = 0; k < SEQ_NOTES; k++)
+        any |= st[k] >= 2;
+    if (!any)
+        return;
+    if (nAct == 0)
+        gateOn = false;
+    for (int k = 0; k < SEQ_NOTES; k++)
+        if (st[k] >= 2) {
+            int note = std::min(127, std::max(0, st[k] - 2 + seqTrans));
+            start(K_SEQ + k, note, s.vel[pStep][k] / 127.0f);
+            seqSounding = true;
+        }
+    accent = s.accent[pStep] ? 1.0f : 0.0f;
+}
+
+/* ------------------------------------------------------------------ the sound --- */
+/* a knob's time, the panel's taper: lo at 0, hi at 10, logarithmic */
+float Engine::envTime(int v, float lo, float hi) const
+{
+    return lo * std::pow(hi / lo, clampf((float)v / 127.0f, 0.0f, 1.0f));
+}
+
+void Engine::chunk()
+{
+    if (!isVoice && warm > 0.0f) {               /* the warm-up: about 30 s from switched on to in tune */
+        warm = std::max(0.0f, warm - (float)CH / sr / 30.0f);
+        warmT += (float)CH / sr;
+    }
+    if (!isVoice) {
+        int nv = P[P_VOICES] == VC_POLY8 ? 8 : P[P_VOICES] == VC_POLY4 ? 4 : 0;
+        if (nv != polyN) {                       /* (switched: the old voices let go, the held notes go round again) */
+            for (auto *v : sub)
+                if (v != nullptr)
+                    v->panic();
+            for (int v = 0; v < NSUB; v++)
+                subId[v] = -1;
+            for (auto &o : O)
+                o.gt = 0.0f;
+            polyN = nv;
+            assign();
+        }
+    }
+    if (!isVoice && polyN > 0 && sub[0] != nullptr)
+        polyChunk();
+    else
+        voiceChunk();
+    if (!isVoice)
+        fxChunk();
+}
+
+void Engine::polyChunk()
+{
+    clockChunk();
+    float sum[CH] = {};
+    for (int v = 0; v < polyN; v++) {
+        Engine &e = *sub[v];
+        std::memcpy(e.prog.p, prog.p, sizeof prog.p);
+        e.prog.p[P_MODE] = MD_MONO;
+        e.prog.p[P_ARP_ON] = 0;
+        e.prog.p[P_SEQ_PLAY] = 0;
+        e.prog.p[P_SPLIT_ON] = 0;
+        e.prog.p[P_VOICES] = VC_PARA4;
+        e.bendV = bendV;
+        e.mwV = mwV;
+        e.prV = prV;
+        e.exV = exV;
+        e.tuneSemis = tuneSemis;
+        e.warm = warm;
+        e.warmT = warmT;
+        e.voiceChunk();
+        for (int s = 0; s < CH; s++)
+            sum[s] += e.outL[s];
+    }
+    const float g = polyN > 4 ? 0.42f : 0.55f;   /* (many voices into one output stage) */
+    for (int s = 0; s < CH; s++)
+        outL[s] = sum[s] * g;
+}
+
+void Engine::polyAssign()
+{
+    for (int v = 0; v < polyN; v++) {
+        if (subId[v] < 0)
+            continue;
+        bool in = false;
+        for (int i = 0; i < nAct; i++)
+            in |= act[i].id == subId[v];
+        if (!in) {
+            sub[v]->noteOff(subNote[v]);
+            subId[v] = -1;
+            subRel[v] = ++ageN;
+        }
+    }
+    for (int i = std::max(0, nAct - polyN); i < nAct; i++) {
+        const Act &a = act[i];
+        bool have = false;
+        for (int v = 0; v < polyN; v++)
+            have |= subId[v] == a.id;
+        if (have)
+            continue;
+        int best = -1;
+        for (int v = 0; v < polyN; v++)          /* a free voice, the one let go longest ago */
+            if (subId[v] < 0 && (best < 0 || subRel[v] < subRel[best]))
+                best = v;
+        if (best < 0) {                          /* (all busy: the oldest note gives way) */
+            for (int v = 0; v < polyN; v++)
+                if (best < 0 || subAge[v] < subAge[best])
+                    best = v;
+            sub[best]->noteOff(subNote[best]);
+        }
+        sub[best]->noteOn(a.note, a.vel);
+        subId[best] = a.id;
+        subNote[best] = a.note;
+        subAge[best] = ++ageN;
+    }
+}
+
+void Engine::voiceChunk()
+{
+    clockChunk();
+    const float dt = (float)CH / sr;
+
+    if (P[P_VCM] != vcmAmt) {
+        vcmAmt = P[P_VCM];
+        swtd_vcm_make(vcm, NOSC + 1, 1, swtd_vcm_seed("polyd") + 7919u * (uint32_t)voiceIdx, (float)vcmAmt / 100.0f);   /* (each poly voice its own cards) */
+    }
+
+    /* the contours (attack towards 1.25, cut at 1; decay to the sustain; release: the decay's time with DECAY on) */
+    auto run = [&](float &e, int &st, int a, int d, int s, float tsc) {
+        float ta = envTime(a, 0.001f, 10.0f) * tsc, td = envTime(d, 0.004f, 35.0f) * tsc;
+        float sus = (float)s / 127.0f;
+        if (st == 1) {
+            e += (1.25f - e) * (1.0f - std::exp(-dt / (ta * 0.9f)));
+            if (e >= 1.0f) {
+                e = 1.0f;
+                st = 2;
+            }
+        } else if (st == 2) {
+            e += (sus - e) * (1.0f - std::exp(-dt / (td * 0.35f)));
+        } else {
+            float tr = P[P_DECAY_SW] ? td : 0.010f;
+            e += (0.0f - e) * (1.0f - std::exp(-dt / (tr * 0.35f)));
+            if (e < 1e-6f)
+                e = 0.0f;
+        }
+    };
+    float tsc = vcm[NOSC].env;
+    float eF0 = envF, eA0 = envA;
+    run(envF, stF, P[P_FE_ATT], P[P_FE_DEC], P[P_FE_SUS], tsc);
+    run(envA, stA, P[P_AE_ATT], P[P_AE_DEC], P[P_AE_SUS], tsc);
+
+    /* the LFO */
+    float lfoHz = 0.05f * std::pow(4000.0f, (float)P[P_LFO_RATE] / 127.0f);       /* 0.05 .. 200 Hz */
+    float pp = lfoPh;
+    lfoPh += lfoHz * dt;
+    lfoPh -= std::floor(lfoPh);
+    lfoOut = lfoShape(lfoPh, pp, P[P_LFO_SHAPE], 0);
+    float lfo2Hz = 0.05f * std::pow(4000.0f, (float)P[P_LFO2_RATE] / 127.0f);
+    pp = lfo2Ph;
+    lfo2Ph += lfo2Hz * dt;
+    lfo2Ph -= std::floor(lfo2Ph);
+    lfo2Out = lfoShape(lfo2Ph, pp, P[P_LFO2_SHAPE], 1);
+    /* where the two LFOs go (each its own destination and amount, -1 .. 1) */
+    float dst[NLFODEST] = {0, 0, 0, 0, 0, 0};
+    dst[P[P_LFO_DEST]] += lfoOut * (float)P[P_LFO_AMT] / 64.0f;
+    dst[P[P_LFO2_DEST]] += lfo2Out * (float)P[P_LFO2_AMT] / 64.0f;
+
+    /* the oscillators' pitch, gates, waveforms */
+    float glideTau = envTime(P[P_GLIDE], 0.002f, 6.0f) * 0.4f;
+    float gk = P[P_GLIDE_ON] ? 1.0f - std::exp(-dt / glideTau) : 1.0f;
+    float bendS = bendV * (float)P[P_PB_RANGE];
+    float base = (float)(P[P_TRANSPOSE] - 1) * 12.0f + tuneSemis;
+    float tuneK = (float)P[P_TUNE] * 0.01f;      /* (TUNE: oscillator 4 only with OSC 4 CONTROL on) */
+    const int rng[NOSC] = {P[P_O1_RANGE], P[P_O2_RANGE], P[P_O3_RANGE], P[P_O4_RANGE]};
+    const int wav[NOSC] = {P[P_O1_WAVE], P[P_O2_WAVE], P[P_O3_WAVE], P[P_O4_WAVE]};
+    const float frq[NOSC] = {0.0f, P[P_O2_FREQ] * 0.01f, P[P_O3_FREQ] * 0.01f, P[P_O4_FREQ] * 0.01f};
+    float drAmt = (float)P[P_DRIFT] / 127.0f;
+    float semis[NOSC];
+    for (int i = 0; i < NOSC; i++) {
+        Osc &o = O[i];
+        bool keyed = i < 3 || P[P_O4_KEY];
+        if (!keyed)
+            o.target = o.pitch = 60.0f;
+        else
+            o.pitch += (o.target - o.pitch) * gk;
+        if ((rndU(driftSeed) & 63u) == 0u)       /* the drift: a slow wander, now and then a new aim */
+            o.driftT = rndF(driftSeed);
+        o.drift += (o.driftT - o.drift) * (dt * 0.4f);
+        setWave(o.w, wav[i]);
+        if (i == 3 && wav[i] == WF_SHARK) {      /* (oscillator 4: a reverse saw in its place) */
+            o.w.wTri = o.w.wPul = 0.0f;
+            o.w.wSaw = -1.0f;
+        }
+        float n = o.pitch + base + (keyed ? tuneK : 0.0f) + RANGE_SEMIS[rng[i]] + frq[i] + (keyed ? bendS + o.mbend * 48.0f : 0.0f) +
+                  (swtd_vcm_cents(&vcm[i], o.pitch) + o.drift * drAmt * 9.0f) * 0.01f;
+        n += (keyed ? dst[LD_PITCH] * 7.0f : 0.0f) + (i == 3 ? dst[LD_OSC4] * 12.0f : 0.0f);
+        if (warm > 0.0f)                         /* (cold: each oscillator off on its own, wandering, settling as it warms) */
+            n += warm * warm * (warmDet[i] * 1.6f + 0.25f * std::sin(warmT * (0.7f + 0.37f * (float)i) + (float)i * 1.9f));
+        semis[i] = n;
+    }
+
+    /* the modulation: MIX between A (osc 4, the filter contour) and B (noise, the LFO); the wheel (or pressure) its amount */
+    float amt = std::max(mwV, prV);
+    float mix = (float)P[P_MODMIX] / 127.0f;
+    bool aOsc = P[P_MODSRC_A] == 0, bNoise = P[P_MODSRC_B] == 0;
+    float oscModOn = P[P_OSC_MOD] ? amt : 0.0f, fltModOn = P[P_FMOD] ? amt : 0.0f;
+
+    /* the filter's cutoff in octaves over 20 Hz: the knob, the contour, the keyboard, the velocity, the accent */
+    float vel = lastVel;
+    float trk = (P[P_KB1] ? 1.0f / 3.0f : 0.0f) + (P[P_KB2] ? 2.0f / 3.0f : 0.0f);
+    float cutOct = (float)P[P_CUTOFF] * (10.0f / 1023.0f) + vcm[NOSC].cutoff + trk * ((float)keyNote - 60.0f) / 12.0f +
+                   (float)P[P_VEL_FLT] / 127.0f * (vel - 0.7f) * 2.0f + accent * 0.6f;
+    cutOct += dst[LD_CUTOFF] * 4.0f;
+    float contour = (float)P[P_CONTOUR] / 127.0f * 5.0f;
+    float k = clampf(4.15f * std::pow((float)P[P_EMPH] / 127.0f, 1.1f) + vcm[NOSC].reso * 0.3f + dst[LD_EMPH] * 2.0f, 0.0f, 4.6f);
+    bool hp = P[P_FMODE] == 1;
+
+    /* the mixer's gains (the panel's 0..10: a curve, 5 about a quarter) */
+    auto vol = [&](int v, int on) { float x = (float)P[v] / 127.0f; return P[on] ? x * x * 1.1f : 0.0f; };
+    float gO[NOSC] = {vol(P_O1_VOL, P_O1_ON), vol(P_O2_VOL, P_O2_ON), vol(P_O3_VOL, P_O3_ON), vol(P_O4_VOL, P_O4_ON)};
+    for (int i = 0; i < NOSC; i++)
+        gO[i] *= vcm[i].level;
+    float gN = vol(P_NOISE_VOL, P_NOISE_ON) * 0.8f, gE = vol(P_EXT_VOL, P_EXT_ON) * 3.0f;
+    bool pinkN = P[P_NOISE_PINK] == 1;
+    float velA = 1.0f - (float)P[P_VEL_AMP] / 127.0f * (1.0f - vel);
+    float aAmt = velA * (1.0f + 0.35f * accent) * vcm[NOSC].level * clampf(1.0f + dst[LD_VOLUME] * 0.9f, 0.0f, 1.9f);
+    /* the distortion */
+    bool dOn = P[P_DIST_ON];
+    float drive = 1.0f + 30.0f * std::pow(clampf((float)P[P_DIST] / 127.0f + dst[LD_DIST] * 0.5f, 0.0f, 1.0f), 2.0f);
+    float dNorm = 1.0f / tanhA(std::min(drive * 0.5f, 3.0f));
+    float dLvl = 2.0f * (float)P[P_DIST_LEVEL] / 127.0f;
+    float dHz = 600.0f * std::pow(30.0f, (float)P[P_DIST_TONE] / 127.0f);
+    float dK = 1.0f - std::exp(-2.0f * PI * dHz / sr2);
+
+    /* per sample, at twice the rate */
+    const int N2 = CH * 2;
+    float inc[NOSC];
+    for (int i = 0; i < NOSC; i++)
+        inc[i] = clampf(hzOf(semis[i]) / sr2, 0.0f, 0.45f);
+    float gStart[NOSC], gStep[NOSC];
+    for (int i = 0; i < NOSC; i++) {
+        Osc &o = O[i];
+        float tgt = o.gt;
+        float d = tgt - o.g, mx = (float)N2 / (0.003f * sr2);
+        float nd = clampf(d, -mx, mx);
+        gStart[i] = o.g;
+        gStep[i] = nd / (float)N2;
+        o.g += nd;
+    }
+    float eAstep = (envA - eA0) / (float)N2, eFstep = (envF - eF0) / (float)N2;
+    /* the knobs' and LFOs' cutoff and emphasis glide through the chunk (no steps, no zipper) */
+    if (!smCut) {
+        cutSm = cutOct;
+        kSm = k;
+        smCut = true;
+    }
+    const float cut0 = cutSm, cutStep = (cutOct - cutSm) / (float)N2, k0 = kSm, kStep = (k - kSm) / (float)N2;
+    cutSm = cutOct;
+    kSm = k;
+    float eA = eA0, eF = eF0;
+    float outBuf[CH * 2];
+    float m2 = 0.0f;
+    for (int s = 0; s < N2; s++) {
+        eA += eAstep;
+        eF += eFstep;
+        /* noise */
+        float wn = rndF(noiseSeed);
+        float noise = wn;
+        if (pinkN) {                             /* (Kellet's economy pink) */
+            pink[0] = 0.99765f * pink[0] + wn * 0.0990460f;
+            pink[1] = 0.96300f * pink[1] + wn * 0.2965164f;
+            pink[2] = 0.57000f * pink[2] + wn * 1.0526913f;
+            noise = (pink[0] + pink[1] + pink[2] + wn * 0.1848f) * 0.25f;
+        }
+        /* oscillator 4 first: it can be a modulator */
+        int wr;
+        float wd;
+        float o4 = O[3].o.tick(tab, O[3].w, inc[3], O[3].reset ? 0.0f : -1.0f, wr, wd);
+        O[3].reset = false;
+        float srcA = aOsc ? o4 : eF;
+        float srcB = bNoise ? noise : lfoOut;
+        float mod = (1.0f - mix) * srcA + mix * srcB;
+        float pm = oscModOn > 0.0f ? fexp2(mod * oscModOn * (4.0f / 12.0f)) : 1.0f;
+        float x = 0.0f;
+        for (int i = 0; i < 3; i++) {
+            float y = O[i].o.tick(tab, O[i].w, clampf(inc[i] * pm, 0.0f, 0.45f), O[i].reset ? 0.0f : -1.0f, wr, wd);
+            O[i].reset = false;
+            x += y * gO[i] * (gStart[i] + gStep[i] * (float)s);
+        }
+        x += o4 * gO[3] * (gStart[3] + gStep[3] * (float)s);
+        x += noise * gN + fb * gE;
+        float drv = x * 0.55f;
+        m2 = std::max(m2, std::fabs(drv));
+        /* the ladder: four one-poles (zero-delay), the feedback solved, the input stage saturating */
+        float oct = (cut0 + cutStep * (float)(s + 1)) + contour * eF + (fltModOn > 0.0f ? mod * fltModOn * 2.5f : 0.0f);
+        const float kk = k0 + kStep * (float)(s + 1);
+        float fc = clampf(20.0f * fexp2(oct), 10.0f, 0.42f * sr2);
+        float g = tanW(PI * fc / sr2);
+        float G = g / (1.0f + g);
+        float b1 = fs[0] / (1.0f + g), b2 = fs[1] / (1.0f + g), b3 = fs[2] / (1.0f + g), b4 = fs[3] / (1.0f + g);
+        float S = G * G * G * b1 + G * G * b2 + G * b3 + b4;
+        float G4 = G * G * G * G;
+        float u = (drv * (1.0f + 0.25f * kk) - kk * S) / (1.0f + kk * G4);
+        u = tanhA(u + 1e-7f * wn);
+        float y0 = u, yy[4];
+        for (int st = 0; st < 4; st++) {
+            float v = (y0 - fs[st]) * G;
+            float y = v + fs[st];
+            fs[st] = y + v;
+            yy[st] = y;
+            y0 = y;
+        }
+        float out = hp ? (u - 4.0f * yy[0] + 6.0f * yy[1] - 4.0f * yy[2] + yy[3]) : yy[3];
+        /* the VCA */
+        out *= eA * aAmt;
+        fb = out;
+        /* DISTORTION */
+        if (dOn) {
+            float d = tanhA(out * drive * 0.5f) * dNorm;
+            dTone += (d - dTone) * dK;
+            out = dTone * dLvl;
+        }
+        outBuf[s] = out;
+    }
+    overN = m2 > 1.0f ? (int)(0.15f * sr / (float)CH) : std::max(0, overN - 1);
+    for (int i = 0; i < 4; i++)
+        fs[i] = flushDn(fs[i]);
+
+    /* down to the host's rate */
+    for (int s = 0; s < CH; s++)
+        outL[s] = hbL.down(outBuf[2 * s], outBuf[2 * s + 1]);
+}
+
+void Engine::fxChunk()
+{
+    /* CHORUS, the JUNO-106's: one bucket brigade (MN3009) per side, both swept by one triangle LFO, the right side's
+     * inverted; wet and dry mixed equally on each side. I: 0.513 Hz, II: 0.863 Hz, both 1.66 .. 5.35 ms; I+II: a quick
+     * 9.75 Hz shimmer over 3.3 .. 3.7 ms. The BBD's own sound: the anti-alias filter before it and the reconstruction
+     * filter after (about 8 kHz, two poles each), the compander's soft edge, its faint hiss */
+    bool cOn = P[P_CHO_ON];
+    choMix += ((cOn ? 1.0f : 0.0f) - choMix) * 0.05f;
+    int cm = P[P_CHO1] && P[P_CHO2] ? 3 : P[P_CHO2] ? 2 : 1;
+    float cHz = cm == 1 ? 0.513f : cm == 2 ? 0.863f : 9.75f;
+    float cLo = cm == 3 ? 0.0033f : 0.00166f, cHi = cm == 3 ? 0.0037f : 0.00535f;
+    float cK = 1.0f - std::exp(-2.0f * PI * 8000.0f / sr);
+    float volG = std::pow((float)P[P_VOLUME] / 127.0f, 2.0f) * 1.4f * exV;
+    /* the HALL: a vast, slowly moving tank (DECAY 0.8 .. 30 s, TONE its damping), the lows kept out of it */
+    hallMix += ((P[P_HALL_ON] ? (float)P[P_HALL_MIX] / 127.0f : 0.0f) - hallMix) * 0.05f;
+    float t60 = 0.8f * std::pow(37.5f, (float)P[P_HALL_DECAY] / 127.0f);
+    float damp = 1500.0f * std::pow(9.0f, (float)P[P_HALL_TONE] / 127.0f);
+    float hpK = 1.0f - std::exp(-2.0f * PI * 160.0f / sr);
+    for (int s = 0; s < CH; s++) {
+        float x = outL[s];
+        float l = x, r = x;
+        if (choMix > 0.001f) {
+            choIn[0] += (x - choIn[0]) * cK;
+            choIn[1] += (choIn[0] - choIn[1]) * cK;
+            choEnv = std::max(std::fabs(x), choEnv * 0.9997f);
+            /* (the BBD's hiss: faint, and as with the compander's breathing it sits under the playing, gone in silence) */
+            float bb = tanhA(choIn[1] * 1.2f) * (1.0f / 1.2f) + rndF(choSeed) * 0.00045f * std::min(1.0f, choEnv * 25.0f);
+            choL.push(bb);
+            choPh += cHz / sr;
+            choPh -= std::floor(choPh);
+            float tri = choPh < 0.5f ? 4.0f * choPh - 1.0f : 3.0f - 4.0f * choPh;
+            float mid = 0.5f * (cLo + cHi), dep = 0.5f * (cHi - cLo);
+            /* I+II is mono: both sides the same tap; I and II: the right side's sweep inverted */
+            float dL = mid + dep * tri, dR = cm == 3 ? dL : mid - dep * tri;
+            float w[2] = {choL.read(dL * sr), choL.read(dR * sr)};
+            for (int k = 0; k < 2; k++) {
+                /* the bucket brigade's clock: 256 stages, f = 256 / (2 * delay); below the host's rate it holds its
+                   samples (the grit of a long delay), the filter after it smooths the steps */
+                float dly = k == 0 ? dL : dR;
+                choClk[k] += (256.0f / (2.0f * dly)) / sr;
+                if (choClk[k] >= 1.0f) {
+                    choClk[k] -= std::floor(choClk[k]);
+                    choHold[k] = w[k];
+                }
+                w[k] = choHold[k];
+                choOut[k][0] += (w[k] - choOut[k][0]) * cK;
+                choOut[k][1] += (choOut[k][0] - choOut[k][1]) * cK;
+            }
+            l = x + choMix * (choOut[0][1] - 0.0f);
+            r = x + choMix * (choOut[1][1] - 0.0f);
+            l *= 1.0f - 0.29f * choMix;
+            r *= 1.0f - 0.29f * choMix;
+        }
+        if (hallMix > 0.0005f) {
+            float m = 0.5f * (l + r);
+            hallHp += (m - hallHp) * hpK;
+            float yl, yr;
+            hall.run((m - hallHp) * 0.6f, t60, damp, yl, yr, 1.6f, 0.035f);
+            float dry = 1.0f - 0.45f * hallMix;
+            l = l * dry + yl * hallMix * 1.1f;
+            r = r * dry + yr * hallMix * 1.1f;
+        }
+        l *= volG;
+        r *= volG;
+        /* the output stage: DC out, a guard against shrill highs, a broken number to silence, the limiter at -3 dBFS */
+        float yl = l - dcxL + dcK * dcL;
+        dcxL = l;
+        dcL = yl;
+        float yr = r - dcxR + dcK * dcR;
+        dcxR = r;
+        dcR = yr;
+        hfL += ((yl + yr) * 0.5f - hfL) * hfK;
+        float hi = (yl + yr) * 0.5f - hfL;
+        hfE += (hi * hi - hfE) * 0.002f;
+        float hg = hfE > 0.05f ? std::sqrt(0.05f / hfE) : 1.0f;
+        yl = hfL + (yl - hfL) * hg;
+        yr = hfL + (yr - hfL) * hg;
+        float pk = std::max(std::fabs(yl), std::fabs(yr));
+        float want = pk * limG > 0.70f ? 0.70f / pk : 1.0f;
+        limG += (want - limG) * (want < limG ? limA : limK);
+        if (pk * limG > 0.7079f)
+            limG = 0.7079f / pk;
+        outL[s] = yl * limG;
+        outR[s] = yr * limG;
+        meterLvl = std::max(pk * limG, meterLvl * 0.9995f);
+    }
+    if (!std::isfinite(outL[0]) || !std::isfinite(outR[CH - 1]) || !std::isfinite(envA)) {
+        panic();
+        dcL = dcR = dcxL = dcxR = hfL = hfE = dTone = hallHp = 0.0f;
+        choIn[0] = choIn[1] = 0.0f;
+        std::memset(choOut, 0, sizeof choOut);
+        std::memset(outL, 0, sizeof outL);
+        std::memset(outR, 0, sizeof outR);
+    }
+}
+
+void Engine::render(float *L, float *R, int n)
+{
+    for (int i = 0; i < n; i++) {
+        if (gpos >= CH) {
+            chunk();
+            gpos = 0;
+        }
+        L[i] = outL[gpos];
+        R[i] = outR[gpos];
+        gpos++;
+    }
+}
+
+int Engine::voicesSounding() const
+{
+    int n = 0;
+    if (!isVoice && polyN > 0) {               /* (poly: the voices playing) */
+        for (int v = 0; v < polyN; v++)
+            n += sub[v] != nullptr && sub[v]->envA > 0.001f && sub[v]->nAct > 0;
+        return n;
+    }
+    for (auto &o : O)
+        n += o.g > 0.01f && envA > 0.001f;
+    return n;
+}
+} // namespace f5
