@@ -18,6 +18,7 @@ public:
     void resized() override;
     std::function<void()> onPanel;               /* PANEL: back to the hardware's face */
     swtd::Found tipAt(juce::Component &, juce::Point<int>);
+    void setSeq(bool on);                        /* SEQ: the step view in place of the cards */
 
     PnyProcessor &proc;
     PnyPanel &panel;
@@ -36,4 +37,7 @@ private:
     std::vector<Card> cards;
     juce::Image backdrop;
     float backdropScale = 0.0f;
+    bool seqMode = false;
+    size_t nHeader = 0;
+    Part *seqGrid = nullptr;
 };

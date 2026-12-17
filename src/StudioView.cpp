@@ -584,6 +584,137 @@ private:
     int seq = -1, tick = 0;
 };
 /* ---------------------------------------------------------------------------- the view --- */
+
+/* SEQ: the 32 steps at a glance (two rows of 16), each step's four notes as bars at their pitch; drag a bar up or
+ * down to move its note, click an empty step to put C3 there, click a step's head to end the sequence there, right
+ * click for its accent. The step playing lights up. */
+class SeqGrid : public StudioView::Part
+{
+public:
+    SeqGrid(PnyProcessor &p) : proc(p) {}
+    void poll() override
+    {
+        auto d = proc.seqCopy();
+        uint32_t h = (uint32_t)d.length * 2654435761u ^ (uint32_t)(proc.seqStepNow.load() + 7) * 40503u;
+        for (int i = 0; i < f5::SEQ_STEPS; i++) {
+            h = h * 31u + d.accent[i];
+            for (int k = 0; k < f5::SEQ_NOTES; k++)
+                h = h * 131u + d.note[i][k];
+        }
+        if (h != hash) {
+            hash = h;
+            data = d;
+            repaint();
+        }
+    }
+    juce::Rectangle<float> cellOf(int i) const
+    {
+        auto r = getLocalBounds().toFloat();
+        const float cw = (r.getWidth() - 24.0f) / 16.0f, ch = (r.getHeight() - 40.0f) * 0.5f;
+        return { 12.0f + cw * (float)(i % 16), 20.0f + ch * (float)(i / 16), cw, ch };
+    }
+    void paint(juce::Graphics &g) override
+    {
+        using namespace juce;
+        const int play = proc.seqStepNow.load();
+        for (int i = 0; i < f5::SEQ_STEPS; i++) {
+            auto c = cellOf(i).reduced(4.0f);
+            const bool in = i < data.length, now = i == play;
+            auto head = c.removeFromTop(26.0f);
+            litBox(g, head, now ? AM : CY, now, false);
+            dotText(g, String(i + 1), head, 11.0f, now ? Colour(0xff101010) : (in ? CY : CY.withAlpha(0.35f)), Justification::centred, true);
+            if (data.accent[i])
+                g.setColour(AM), g.fillEllipse(Rectangle<float>(7.0f, 7.0f).withCentre({head.getRight() - 9.0f, head.getCentreY()}));
+            g.setColour(Colours::white.withAlpha(in ? 0.05f : 0.015f));
+            g.fillRoundedRectangle(c, 3.0f);
+            g.setColour(CY.withAlpha(in ? 0.35f : 0.12f));
+            g.drawRoundedRectangle(c, 3.0f, 1.0f);
+            for (int k = 0; k < f5::SEQ_NOTES; k++) {
+                const int code = data.note[i][k];
+                if (!in || code == f5::PN_REST)
+                    continue;
+                auto bar = barOf(c, k, code);
+                g.setColour((code == f5::PN_TIE ? PU : (now ? AM : CY)).withAlpha(0.85f));
+                g.fillRoundedRectangle(bar, 2.0f);
+                if (code != f5::PN_TIE) {
+                    static const char *nm[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+                    const int n = code - 2;
+                    dotText(g, String(nm[n % 12]) + String(n / 12 - 2), bar.withHeight(14.0f).translated(0.0f, -15.0f), 9.0f, CY, Justification::centred, false);
+                } else
+                    dotText(g, "TIE", bar.withHeight(14.0f).translated(0.0f, -15.0f), 9.0f, PU, Justification::centred, false);
+            }
+        }
+        dotText(g, "DRAG A BAR: ITS NOTE  -  CLICK AN EMPTY STEP: C3 THERE  -  CLICK A NUMBER: THE END  -  RIGHT CLICK: ACCENT",
+                getLocalBounds().toFloat().removeFromBottom(18.0f), 10.0f, CY.withAlpha(0.6f), Justification::centred, false);
+    }
+    juce::Rectangle<float> barOf(juce::Rectangle<float> c, int k, int code) const
+    {
+        const float lane = c.getWidth() / (float)f5::SEQ_NOTES;
+        const float n = code == f5::PN_TIE ? 60.0f : (float)(code - 2);
+        const float y = c.getBottom() - 8.0f - (c.getHeight() - 34.0f) * juce::jlimit(0.0f, 1.0f, (n - 24.0f) / 72.0f);
+        return { c.getX() + lane * (float)k + 2.0f, y - 3.0f, lane - 4.0f, 6.0f };
+    }
+    int hit(juce::Point<float> p, int &slot, bool &onHead) const
+    {
+        for (int i = 0; i < f5::SEQ_STEPS; i++) {
+            auto c = cellOf(i).reduced(4.0f);
+            if (!c.contains(p))
+                continue;
+            onHead = p.y < c.getY() + 26.0f;
+            slot = juce::jlimit(0, f5::SEQ_NOTES - 1, (int)((p.x - c.getX()) / (c.getWidth() / (float)f5::SEQ_NOTES)));
+            return i;
+        }
+        return -1;
+    }
+    void mouseDown(const juce::MouseEvent &e) override
+    {
+        bool head = false;
+        int slot = 0, i = hit(e.position, slot, head);
+        dragStep = -1;
+        if (i < 0)
+            return;
+        if (e.mods.isPopupMenu()) {
+            proc.command(PnyProcessor::C_SETACC, i);
+            return;
+        }
+        if (head) {
+            proc.command(PnyProcessor::C_SETLEN, i + 1);
+            return;
+        }
+        int code = i < data.length ? data.note[i][slot] : f5::PN_REST;
+        if (code == f5::PN_REST) {
+            code = 62;                           /* (C3) */
+            proc.command(PnyProcessor::C_SETNOTE, i | (slot << 8) | (code << 16));
+        }
+        dragStep = i;
+        dragSlot = slot;
+        dragCode = code;
+        dragY = e.position.y;
+    }
+    void mouseDrag(const juce::MouseEvent &e) override
+    {
+        if (dragStep < 0 || dragCode == f5::PN_TIE)
+            return;
+        const float per = (cellOf(0).getHeight() - 42.0f) / 72.0f;
+        int code = juce::jlimit(2 + 12, 2 + 108, dragCode + (int)std::lround((dragY - e.position.y) / juce::jmax(1.0f, per)));
+        proc.command(PnyProcessor::C_SETNOTE, dragStep | (dragSlot << 8) | (code << 16));
+    }
+    void mouseDoubleClick(const juce::MouseEvent &e) override   /* (a note's slot emptied) */
+    {
+        bool head = false;
+        int slot = 0, i = hit(e.position, slot, head);
+        if (i >= 0 && !head)
+            proc.command(PnyProcessor::C_SETNOTE, i | (slot << 8) | (f5::PN_REST << 16));
+    }
+
+private:
+    PnyProcessor &proc;
+    f5::SeqData data{};
+    uint32_t hash = 0;
+    int dragStep = -1, dragSlot = 0, dragCode = 0;
+    float dragY = 0.0f;
+};
+
 template <class T, class... A> T *StudioView::add(A &&...a)
 {
     auto p = std::make_unique<T>(std::forward<A>(a)...);
@@ -636,7 +767,9 @@ void StudioView::build()
         add<GlassButton>("PHONE", [this](juce::Component &c) { proc.remote.showPanel(*this, c.getBounds().expanded(0, 4)); }, PU)->setBounds(1400, 16, 100, 42);
         add<GlassButton>("WRITE", [this](juce::Component &) { panel.writeDialog(); }, CY)->setBounds(1680, 16, 100, 42);
         add<GlassButton>("PANEL", [this](juce::Component &) { if (onPanel) onPanel(); }, CY)->setBounds(1790, 16, 212, 42);
+        add<GlassButton>("SEQ", [this](juce::Component &) { setSeq(!seqMode); }, AM)->setBounds(1540, 16, 120, 42);
     }
+    nHeader = parts.size();
 
     /* ---- row 1: the oscillators, the mixer, the filter, its contour, the loudness contour */
     const float Y1 = 96, H1 = 310;
@@ -752,6 +885,18 @@ void StudioView::build()
         knob(x + 164, Y2 + 130, P(P_PB_RANGE), "BEND", AM);
         add<SList>(P(P_VOICES), "VOICES", AM)->setBounds((int)x + 12, (int)Y2 + 240, 330, 24);
     }
+    /* ---- SEQ: the step view, in place of the cards */
+    seqGrid = add<SeqGrid>(proc);
+    seqGrid->setBounds(18, 90, W - 36, H - 110);
+    seqGrid->setVisible(false);
+}
+
+void StudioView::setSeq(bool on)
+{
+    seqMode = on;
+    for (size_t i = nHeader; i < parts.size(); i++)
+        parts[i]->setVisible(on ? parts[i].get() == seqGrid : parts[i].get() != seqGrid);
+    repaint();
 }
 
 void StudioView::step(int d)
@@ -772,8 +917,11 @@ void StudioView::paint(juce::Graphics &g)
         g.setColour(juce::Colours::white.withAlpha(0.018f));
         g.fillPath(sheen);
     }
-    for (auto &c : cards)
-        frame(g, c.r, c.title, c.c);
+    if (seqMode)
+        frame(g, juce::Rectangle<float>(18, 96, (float)W - 36, (float)H - 116), "SEQUENCER  32 STEPS", AM);
+    else
+        for (auto &c : cards)
+            frame(g, c.r, c.title, c.c);
     dotText(g, "PONYHOF", juce::Rectangle<float>(22, 14, 380, 24), 21.0f, AM, juce::Justification::centredLeft);
     dotText(g, "PARAPHONIC SYNTH / STUDIO", juce::Rectangle<float>(24, 46, 300, 12), 10.0f, CY, juce::Justification::centredLeft, false);
     dotText(g, "SWTDR34MZ", juce::Rectangle<float>((float)W - 140, (float)H - 11, 124, 9), 8.0f, CY, juce::Justification::centredRight, false);

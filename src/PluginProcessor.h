@@ -53,7 +53,7 @@ public:
     void setValue(int p, int v);                 /* (from the editor: a gesture, the host told) */
 
     /* the panel's commands to the engine (any thread; done at the next block) */
-    enum Cmd { C_RECORD, C_REST, C_TIE, C_BACK, C_HOLD, C_CHORD, C_PANIC, C_ACCENT, C_STEP };
+    enum Cmd { C_RECORD, C_REST, C_TIE, C_BACK, C_HOLD, C_CHORD, C_PANIC, C_ACCENT, C_STEP, C_SETNOTE, C_SETACC, C_SETLEN };
     void command(Cmd c, int v = 0);
 
     /* what the engine shows (the editor's LEDs and display) */

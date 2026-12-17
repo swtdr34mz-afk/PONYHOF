@@ -10,5 +10,6 @@ post), and leave VERSION alone. After the merge into main the release is made by
 - VOICES: Paraphonic 4 (the four oscillators shared), Poly 4 and Poly 8 (a whole voice per note, each with its own voice card).
 - Two extra LFOs on the strip: rate, amount, eight shapes (triangle, shark, saw, ramp, square, wide and narrow pulse, sample & hold) and a destination each.
 - LOW SPLIT: under the split point (C3 by default) oscillator 4 plays a mono bass, above it oscillators 1-3 play the chords.
+- SEQ view (in STUDIO): all 32 steps at a glance, drag a note up or down, click a step for C3, a number for the end, right click for an accent.
 - Warm-up on start: about 30 seconds out of tune like a cold analog synth, shown in the display; can be switched off in GLOBALS.
 - Chorus: I and II in stereo, I+II in mono as on the original, the bucket brigade's clock and a faint hiss that sits under the playing.

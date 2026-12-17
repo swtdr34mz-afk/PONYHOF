@@ -97,6 +97,8 @@ int main(int argc, char **argv)
             oe->showView(1);
             for (auto *c : oe->getChildren())
                 if (auto *sv = dynamic_cast<StudioView *>(c)) {
+                    if (std::getenv("SEQVIEW"))   /* SEQVIEW=1: its step view */
+                        sv->setSeq(true);
                     for (auto *k : sv->getChildren())
                         if (auto *pt = dynamic_cast<StudioView::Part *>(k))
                             pt->poll();

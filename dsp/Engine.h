@@ -81,6 +81,9 @@ public:
     void seqBack();
     void seqAccent();
     void seqToggleStep(int step);                /* a step button: the step on or a rest */
+    void seqSetNote(int step, int slot, int code);   /* (code as stored: PN_REST, PN_TIE or note + 2) */
+    void seqToggleAccentAt(int step);
+    void seqSetLength(int n);
     int seqRecStep() const { return recStep; }
     bool seqRecording() const { return rec; }
     bool seqPlaying() const { return playing; }

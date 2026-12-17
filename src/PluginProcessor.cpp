@@ -438,6 +438,9 @@ void PnyProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuff
             case C_HOLD: engine.hold(c.v != 0); break;
             case C_ACCENT: engine.seqAccent(); break;
             case C_STEP: engine.seqToggleStep(c.v); break;
+            case C_SETNOTE: engine.seqSetNote(c.v & 255, (c.v >> 8) & 255, (c.v >> 16) & 255); break;
+            case C_SETACC: engine.seqToggleAccentAt(c.v); break;
+            case C_SETLEN: engine.seqSetLength(c.v); break;
             case C_PANIC: engine.panic(); clearHeld(); break;
             default: break;
             }

@@ -717,6 +717,36 @@ void Engine::seqToggleStep(int s)
             d.note[s][k] = PN_REST;
 }
 
+void Engine::seqSetNote(int step, int slot, int note)
+{
+    SeqData &d = prog.seq;
+    if (step < 0 || step >= SEQ_STEPS || slot < 0 || slot >= SEQ_NOTES)
+        return;
+    if (step >= d.length) {
+        for (int i = d.length; i <= step; i++)
+            for (int k = 0; k < SEQ_NOTES; k++)
+                d.note[i][k] = PN_REST;
+        d.length = (uint8_t)(step + 1);
+    }
+    d.note[step][slot] = (uint8_t)std::max(0, std::min(129, note));   /* (as stored: 0 rest, 1 tie, else note + 2) */
+    if (d.vel[step][slot] == 0)
+        d.vel[step][slot] = 100;
+}
+void Engine::seqToggleAccentAt(int step)
+{
+    if (step >= 0 && step < SEQ_STEPS)
+        prog.seq.accent[step] = prog.seq.accent[step] ? 0 : 1;
+}
+void Engine::seqSetLength(int n)
+{
+    SeqData &d = prog.seq;
+    n = std::max(1, std::min(SEQ_STEPS, n));
+    for (int i = d.length; i < n; i++)
+        for (int k = 0; k < SEQ_NOTES; k++)
+            d.note[i][k] = PN_REST;
+    d.length = (uint8_t)n;
+}
+
 int Engine::seqStep() const { return playing ? pStep : (rec ? recStep : -1); }
 bool Engine::clockBeat() const { return pos - std::floor(pos) < 0.5; }
 
