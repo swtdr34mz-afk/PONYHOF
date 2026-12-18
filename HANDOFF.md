@@ -40,3 +40,8 @@ STUDIO-Ansicht neu belegt (`src/StudioView.cpp`).
 - Erledigt: Knöpfe als Sprites (tools/knobsprites.c), Schalter/Tasten/Buchse als Sprites (tools/partsprites.c, tools/partsprites.sh), Tasten-LEDs cyan, Tasten/Wippschalter leicht verdreht/verschoben, untere Leiste neu (LFO 1, LFO 2, LOW SPLIT, GLIDE ON), SWTDR34MZ-Logo auf dem Metallschild, ?/Ko-fi rechts daneben.
 - Nächster Schritt: STUDIO-Ansicht um LFO 2, LFO-Ziele/-Stärken und LOW SPLIT ergänzen; dann TipsText.h/ManualText.h für PONYHOF neu.
 - Upload wartet auf GitHub-Zugriff der Claude-App auf swtdr34mz-afk/PONYHOF.
+
+## 18.12.2026: GUI-Versuch nach User-Screenshot verworfen
+- Zwei Tests (helleres ruhiges Panel, Knöpfe aus 35° schräg, flachere Wippschalter, kurze Schatten) hat er als deutlich schlechter abgelehnt; beide sind zurückgenommen.
+- Stand im PR #1 (Branch first-version) ist der davor: Lichtpool, lange weiche Schatten, cyan LEDs, größeres Metallschild.
+- Vorlage war der Screenshot eines Users (Controllers-Sektion im Poly-D-Stil): sauber, hoher Kontrast, Knöpfe mit deutlich sichtbarer Seitenwand. Nicht kopieren, nur die Wirkung erreichen.
