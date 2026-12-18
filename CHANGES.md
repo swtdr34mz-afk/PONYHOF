@@ -5,6 +5,7 @@ Discord post as they are; `[minor]` / `[major]` on a line for a bigger version s
 post), and leave VERSION alone. After the merge into main the release is made by itself (auto-release.yml).
 
 ## Unreleased
+- Chorus rebuilt after the Juno-106's: a clean, smoothly swept bucket-brigade delay with its 12 dB filters, no more shrill whistle sweeping from side to side (heard at 44.1 kHz)
 
 ## 1.1
 - PARA: each new note takes the next oscillator in turn, as on the hardware - a single line from the keys, the arpeggiator or the sequencer now steps through oscillators 1 to 4 (give them different waves for the classic wave sequencing)

@@ -180,9 +180,7 @@ private:
     /* the chorus */
     DLine choL, choR;
     float choPh = 0.0f, choMix = 0.0f;
-    float choIn[2] = {}, choOut[2][2] = {};      /* (the BBD's filters: in, and out per side, two poles each) */
-    float choEnv = 0.0f, choClk[2] = {0.0f, 0.0f}, choHold[2] = {0.0f, 0.0f};   /* (the BBD clock: its held samples) */
-    uint32_t choSeed = 0x1F2E3D4Cu;
+    float choIn[2] = {}, choOut[2][2] = {};      /* (the BBD's 12 dB filters, Butterworth: state of the one before it, and of the one after it per side) */
     /* the HALL */
     swtd::Hall hall;
     float hallMix = 0.0f, hallHp = 0.0f;
