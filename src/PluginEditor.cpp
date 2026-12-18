@@ -1216,7 +1216,7 @@ constexpr float S0 = 40, S1 = 230, S2 = 590, S3 = 872, S4 = 1231.8, S5 = 1580.9,
 /* CONTROLLERS */
 constexpr float CA = 92, CB = 182;
 /* OSCILLATOR BANK: OSC 4 CONTROL, RANGE, FREQUENCY, WAVEFORM */
-constexpr float O4C = 255, ORG = 318, OFQ = 428, OWV = 534;
+constexpr float O4C = 258, ORG = 290.5f, OFQ = 411.5f, OWV = 526.5f;
 /* MIXER: the volumes, their ON rockers, EXT IN / NOISE knobs, the noise colour */
 constexpr float MV = 640, MR = 724, MK = 818, MW = 884;
 constexpr float MEXT = 134, MNOI = 340;
@@ -1341,7 +1341,7 @@ void Panel::build()
             knob(OFQ, R[i] + 8.0f, fq[i], KD * 1.36f)->big = true;
         sknob(OWV, R[i], wv[i], KD * 1.30f);
     }
-    rocker(O4C, R[3] - 2.0f, P_O4_KEY, TURQ, 2, true);
+    rocker(O4C, NAMEY - 2.0f, P_O4_KEY, TURQ, 2, true);   /* (down in the corner, level with the section's name) */
     {   /* each oscillator's red lamp: it plays */
         std::vector<juce::Point<float>> pts;
         for (int i = 0; i < 4; i++)
@@ -1673,8 +1673,7 @@ void Panel::paintBackgroundRaw(juce::Graphics &g, float sc)
         }
         small(ORG, R[0] - 54.0f, "RANGE", 9.0f);
         small(OWV, R[0] - 54.0f, "WAVEFORM", 9.0f);
-        two(O4C, R[3] - 50.0f, "OSC 4", "CONTROL", 7.0f);
-        small(O4C, R[3] + 19.0f, "ON", 7.0f);
+        two(O4C + 46.0f, NAMEY - 10.0f, "OSC 4", "CONTROL", 7.0f);
         secName(S1, S2, NAMEY, "OSCILLATOR BANK");
     }
 
