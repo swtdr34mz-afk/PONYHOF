@@ -104,6 +104,7 @@ public:
     bool clockBeat() const;
     float bpmNow() const { return bpmCur; }
     int rrNext = 0;                              /* PARA: the oscillator whose turn it is next */
+    float cutNow() const { return cutSm; }
     float lfoPhase() const { return lfoPh; }   /* (for the tests) */
     float lfoValue(int) const { return lfoOut; }
     float meter() const { return meterLvl; }
@@ -227,7 +228,8 @@ private:
     bool isVoice = false;
     float mxHp = 0.0f, mxCouple = 0.0005f;   /* (the mixer's coupling) */
     float cutSm = 0.0f, kSm = 0.0f;
-    bool smCut = false;
+    bool smCut = false, smKnob = false;
+    float knCut = 0.0f, knEm = 0.0f;              /* (the CUTOFF and EMPHASIS knobs, glided) */
     float warm = 0.0f, warmDet[NOSC] = {}, warmT = 0.0f;   /* (the warm-up: 1 just switched on .. 0 in tune) */
     int voiceIdx = 0, polyN = 0;
     float envTime(int v, float lo, float hi) const;

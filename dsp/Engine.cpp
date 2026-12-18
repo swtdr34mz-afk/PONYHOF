@@ -143,6 +143,7 @@ void Engine::prepare(double sampleRate)
     limG = 1.0f;
     smOk = false;
     smCut = false;
+    smKnob = false;
     envF = envA = 0.0f;
     stF = stA = 0;
     gpos = CH;
@@ -1136,12 +1137,22 @@ void Engine::voiceChunk()
     /* the filter's cutoff in octaves over 20 Hz: the knob, the contour, the keyboard, the velocity, the accent */
     float vel = lastVel;
     float trk = (P[P_KB1] ? 1.0f / 3.0f : 0.0f) + (P[P_KB2] ? 2.0f / 3.0f : 0.0f);
-    float cutOct = (float)P[P_CUTOFF] * (10.0f / 1023.0f) + vcm[NOSC].cutoff + trk * ((float)keyNote - 60.0f) / 12.0f +
+    /* (the CUTOFF and EMPHASIS knobs glide to a new value over about 30 ms: a knob turned by hand, a host's automation
+       arrive in steps, once per block or per mouse move, which the filter would otherwise play as a staircase) */
+    const float knA = 1.0f - std::exp(-(float)(CH * 2) / (0.03f * sr2));
+    if (!smKnob) {
+        knCut = (float)P[P_CUTOFF];
+        knEm = (float)P[P_EMPH];
+        smKnob = true;
+    }
+    knCut += ((float)P[P_CUTOFF] - knCut) * knA;
+    knEm += ((float)P[P_EMPH] - knEm) * knA;
+    float cutOct = knCut * (10.0f / 1023.0f) + vcm[NOSC].cutoff + trk * ((float)keyNote - 60.0f) / 12.0f +
                    (float)P[P_VEL_FLT] / 127.0f * (vel - 0.7f) * 2.0f + accent * 0.6f;
     cutOct += dst[LD_CUTOFF] * 4.0f;
     float contour = (float)P[P_CONTOUR] / 127.0f * 5.0f;
     /* the emphasis as measured on a Moog ladder (KONSEQUENT 73: 4.6 * r^0.8); the cutoff shapes the loop further below */
-    const float rEm = (float)P[P_EMPH] / 127.0f;
+    const float rEm = knEm / 127.0f;
     float k = clampf(4.6f * std::pow(rEm, 0.8f) * (1.0f + 0.04f * rEm) + vcm[NOSC].reso * 0.3f + dst[LD_EMPH] * 2.0f, 0.0f, 5.2f);
     bool hp = P[P_FMODE] == 1;
 
