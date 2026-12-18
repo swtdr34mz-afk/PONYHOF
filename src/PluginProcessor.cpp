@@ -465,6 +465,45 @@ void PnyProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuff
             if (auto q = pos->getPpqPosition())
                 ppq = *q;
         }
+    /* MIDI CLOCK: a drum machine or sequencer in front of the standalone (or a host that sends clock): its tempo from
+       the ticks (24 a beat), START / CONTINUE / STOP and SONG POSITION, followed as a host's would be. Without
+       ticks for half a second: back to the host, or to the TEMPO of its own */
+    {
+        const double rate = getSampleRate() > 0.0 ? getSampleRate() : 48000.0;
+        for (const auto meta : midi) {
+            const auto m = meta.getMessage();
+            const double t = clkNow + (double)meta.samplePosition / rate;
+            if (m.isMidiClock()) {
+                if (clkLast >= 0.0) {
+                    const double d = t - clkLast;
+                    if (d > 0.002 && d < 0.25) {     /* (20 .. 1250 BPM: a tick, not a gap) */
+                        const double inst = 60.0 / (d * 24.0);
+                        clkBpm = clkBpm <= 0.0 ? inst : clkBpm + (inst - clkBpm) * 0.08;
+                    }
+                }
+                clkLast = t;
+                if (clkRun)
+                    clkTicks++;
+            } else if (m.isMidiStart()) {
+                clkRun = true;
+                clkTicks = 0;
+            } else if (m.isMidiContinue())
+                clkRun = true;
+            else if (m.isMidiStop())
+                clkRun = false;
+            else if (m.isSongPositionPointer())
+                clkTicks = (long long)m.getSongPositionPointerMidiBeat() * 6;
+        }
+        clkNow += (double)n / rate;
+        const bool clockIn = clkLast >= 0.0 && clkNow - clkLast < 0.5 && clkBpm > 0.0;
+        if (clockIn && !(sync && playing)) {
+            bpm = juce::jlimit(20.0, 400.0, clkBpm);
+            playing = clkRun;
+            ppq = (double)clkTicks / 24.0;
+            sync = true;
+        }
+        clockBpm.store(clockIn ? (float)clkBpm : 0.0f);
+    }
     engine.host(playing, ppq, bpm, sync);
 
     uiMidi.removeNextBlockOfMessages(midi, n);

@@ -5,6 +5,7 @@ Discord post as they are; `[minor]` / `[major]` on a line for a bigger version s
 post), and leave VERSION alone. After the merge into main the release is made by itself (auto-release.yml).
 
 ## Unreleased
+- MIDI clock in: the standalone (and any host that sends clock) follows an external clock's tempo, START / STOP and song position, so LFO SYNC, the arpeggiator and the sequencer lock to a drum machine or hardware sequencer
 
 ## 1.5
 - LOW SPLIT now follows AUTO DAMP like the rest: a chord let go rings out whole, a new key ends what still rings
