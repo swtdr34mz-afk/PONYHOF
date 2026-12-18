@@ -393,6 +393,27 @@ void Engine::assign()
         o.dampT = -1.0f;
         o.fromKey = a.id < K_ARP;
     };
+    /* a keyed oscillator without a note while others play: AUTO DAMP silences it, else it rings on */
+    auto damp = [&](Osc &o) {
+        if (o.id >= 0 || o.gt <= 0.0f)
+            return;
+        if (!gateOn || (keyNew && !P[P_AUTODAMP])) {
+            /* a new key ends what still rings: after all keys were let go, those in the release (or the contour,
+               struck again, would raise them with it), and with AUTO DAMP off, the notes let go that rang on (the
+               manual: "until all the keys are released or a new key is pressed") */
+            o.gt = 0.0f;
+            o.dampT = -1.0f;
+        } else if (P[P_AUTODAMP] && o.dampT < 0.0f) {
+            /* (a key let go: silenced after a breath, 80 ms, not at once. A chord is never let go of in one instant;
+               its keys come up a few ms apart, and damped one by one only the last would ring out. Let go within the
+               breath, they all go into the release together. The arp's steps: at once) */
+            o.dampT = o.fromKey ? 0.080f : 0.0f;
+            if (o.dampT <= 0.0f) {
+                o.gt = 0.0f;
+                o.dampT = -1.0f;
+            }
+        }
+    };
     int mode = P[P_MODE];
     if (P[P_SPLIT_ON] && nAct > 0) {   /* (no key down: the release below, as without the split) */
         /* LOW SPLIT: under the split point oscillator 4 alone, a mono bass (the last key down); above it oscillators
@@ -404,10 +425,8 @@ void Engine::assign()
                 lo = i;
         if (lo >= 0)
             give(O[3], act[lo]);
-        else {
+        else
             O[3].id = -1;
-            O[3].gt = 0.0f;
-        }
         int hi[NACT], nh = 0;
         for (int i = 0; i < nAct; i++)
             if (act[i].note >= sp)
@@ -416,10 +435,8 @@ void Engine::assign()
             bool in = false;
             for (int i = 0; i < nh; i++)
                 in |= act[hi[i]].id == O[j].id;
-            if (!in) {
+            if (!in)
                 O[j].id = -1;
-                O[j].gt = 0.0f;
-            }
         }
         for (int i = std::max(0, nh - 3); i < nh; i++) {
             const Act &a = act[hi[i]];
@@ -438,6 +455,8 @@ void Engine::assign()
             }
             give(O[have], a);
         }
+        for (int j = 0; j < NOSC; j++)           /* (let go: as AUTO DAMP says, as without the split) */
+            damp(O[j]);
         keyNote = act[nAct - 1].note;
         if (!gateOn) {                           /* the first key: the contours start (as below) */
             gateOn = true;
@@ -526,26 +545,8 @@ void Engine::assign()
                     give(O[best], act[i]);
             }
         }
-        /* a keyed oscillator without a note while others play: AUTO DAMP silences it, else it rings on */
-        for (int j = 0; j < nk; j++) {
-            Osc &o = O[ks[j]];
-            if (o.id < 0 && o.gt > 0.0f && (!gateOn || (keyNew && !P[P_AUTODAMP]))) {
-                /* a new key ends what still rings: after all keys were let go, those in the release (or the
-                   contour, struck again, would raise them with it), and with AUTO DAMP off, the notes let go that
-                   rang on (the manual: "until all the keys are released or a new key is pressed") */
-                o.gt = 0.0f;
-                o.dampT = -1.0f;
-            } else if (o.id < 0 && P[P_AUTODAMP] && o.gt > 0.0f && o.dampT < 0.0f) {
-                /* (a key let go: silenced after a breath, 80 ms, not at once. A chord is never let go of in one
-                   instant; its keys come up a few ms apart, and damped one by one only the last would ring out.
-                   Let go within the breath, they all go into the release together. The arp's steps: at once) */
-                o.dampT = o.fromKey ? 0.080f : 0.0f;
-                if (o.dampT <= 0.0f) {
-                    o.gt = 0.0f;
-                    o.dampT = -1.0f;
-                }
-            }
-        }
+        for (int j = 0; j < nk; j++)
+            damp(O[ks[j]]);
         keyNote = act[nAct - 1].note;
         if (!gateOn) {                           /* the first key: the contours start */
             gateOn = true;
@@ -979,9 +980,12 @@ void Engine::polyChunk()
 {
     clockChunk();
     float sum[CH] = {};
-    for (int v = 0; v < polyN; v++) {
+    const bool bassOn = P[P_SPLIT_ON] || subId[BASSV] >= 0 || sub[BASSV]->ampEnv() > 0.0f;
+    for (int v = 0; v < NSUB; v++) {
+        if (v >= polyN && !(v == BASSV && bassOn))
+            continue;
         Engine &e = *sub[v];
-        subProg(e);
+        subProg(e, v == BASSV);
         e.bendV = bendV;
         e.mwV = mwV;
         e.prV = prV;
@@ -1010,10 +1014,18 @@ void Engine::polyChunk()
     }
 }
 
-void Engine::subProg(Engine &e) const
+void Engine::subProg(Engine &e, bool bass) const
 {
-    /* a poly voice: this program, played as one MONO voice of all four oscillators */
+    /* a poly voice: this program, played as one MONO voice of all four oscillators; with LOW SPLIT on, as without
+       poly: the chords on oscillators 1-3, the bass under the split point on oscillator 4 alone, its own mono voice */
     std::memcpy(e.prog.p, prog.p, sizeof prog.p);
+    if (prog.p[P_SPLIT_ON]) {
+        if (bass) {
+            e.prog.p[P_O1_ON] = e.prog.p[P_O2_ON] = e.prog.p[P_O3_ON] = 0;
+            e.prog.p[P_O4_KEY] = 1;
+        } else
+            e.prog.p[P_O4_ON] = 0;
+    }
     e.prog.p[P_MODE] = MD_MONO;
     e.prog.p[P_ARP_ON] = 0;
     e.prog.p[P_SEQ_PLAY] = 0;
@@ -1023,22 +1035,42 @@ void Engine::subProg(Engine &e) const
 
 void Engine::polyAssign()
 {
-    for (int v = 0; v < polyN; v++)           /* (before any key reaches a voice: else a key in the very first block */
-        subProg(*sub[v]);                     /*  is shared out as in PARA, OSC 1 alone) */
+    for (int v = 0; v < NSUB; v++)            /* (before any key reaches a voice: else a key in the very first block */
+        subProg(*sub[v], v == BASSV);         /*  is shared out as in PARA, OSC 1 alone) */
+    const bool split = P[P_SPLIT_ON];
+    const int sp = P[P_SPLIT_NOTE];
+    int lo = -1;                                 /* LOW SPLIT: the last key down under the split point, the mono bass */
+    if (split)
+        for (int i = 0; i < nAct; i++)
+            if (act[i].note < sp)
+                lo = i;
+    if (subId[BASSV] >= 0 && (lo < 0 || act[lo].id != subId[BASSV])) {
+        sub[BASSV]->noteOff(subNote[BASSV]);
+        subId[BASSV] = -1;
+    }
+    if (lo >= 0 && subId[BASSV] < 0) {
+        sub[BASSV]->noteOn(act[lo].note, act[lo].vel);
+        subId[BASSV] = act[lo].id;
+        subNote[BASSV] = act[lo].note;
+    }
+    int up[NACT], nu = 0;                        /* (the keys the poly voices play: all, or those over the split) */
+    for (int i = 0; i < nAct; i++)
+        if (!split || act[i].note >= sp)
+            up[nu++] = i;
     for (int v = 0; v < polyN; v++) {
         if (subId[v] < 0)
             continue;
         bool in = false;
-        for (int i = 0; i < nAct; i++)
-            in |= act[i].id == subId[v];
+        for (int k = 0; k < nu; k++)
+            in |= act[up[k]].id == subId[v];
         if (!in) {
             sub[v]->noteOff(subNote[v]);
             subId[v] = -1;
             subRel[v] = ++ageN;
         }
     }
-    for (int i = std::max(0, nAct - polyN); i < nAct; i++) {
-        const Act &a = act[i];
+    for (int k = std::max(0, nu - polyN); k < nu; k++) {
+        const Act &a = act[up[k]];
         bool have = false;
         for (int v = 0; v < polyN; v++)
             have |= subId[v] == a.id;

@@ -560,9 +560,50 @@ int main()
             CHECK(rs.peak > 0.01f, "LOW SPLIT on: silent (peak %f)", rs.peak);
         }
         e->noteOff(36); e->noteOff(40);
-        render(*e, 0.05);
+        render(*e, 0.15);                        /* (AUTO DAMP's breath: 80 ms) */
         CHECK(e->oscGate(3) < 0.01f, "the bass rang on with its keys up");
         delete e;
+    }
+    std::printf("LOW SPLIT with AUTO DAMP: a chord let go without the bass rings out whole\n");
+    {
+        Program p = init;
+        p.p[P_SPLIT_ON] = 1;
+        p.p[P_AUTODAMP] = 1;
+        p.p[P_DECAY_SW] = 1;
+        Engine *e = fresh(p);
+        for (int n : {64, 67, 71})
+            e->noteOn(n, 0.8f);
+        render(*e, 0.2);
+        for (int n : {64, 67, 71}) {
+            e->noteOff(n);
+            render(*e, 0.01);
+        }
+        render(*e, 0.1);
+        int on = 0;
+        for (int i = 0; i < 3; i++)
+            on += e->oscGate(i) > 0.5f;
+        CHECK(on == 3, "%d of three ring out", on);
+        delete e;
+    }
+    std::printf("LOW SPLIT in POLY 4 / 8: a mono bass under the split, the chords over it\n");
+    {
+        for (int vc : {VC_POLY4, VC_POLY8}) {
+            Program p = init;
+            p.p[P_MODE] = MD_POLY;
+            p.p[P_VOICES] = (int16_t)vc;
+            p.p[P_SPLIT_ON] = 1;
+            Engine *e = fresh(p);
+            render(*e, 0.05);
+            e->noteOn(36, 0.8f);
+            render(*e, 0.3);
+            Run bass = render(*e, 0.2);
+            CHECK(bass.rms > 0.005f, "voices %d: the bass is silent", vc);
+            e->noteOff(36);
+            render(*e, 0.5);
+            Run gone = render(*e, 0.2);
+            CHECK(gone.rms < bass.rms * 0.1f, "voices %d: the bass rang on", vc);
+            delete e;
+        }
     }
     std::printf("LFO 1 and 2: each to its destination, every shape finite and in range\n");
     {

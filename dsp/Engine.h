@@ -217,11 +217,11 @@ private:
     void chunk();
     void voiceChunk();                           /* the voice: clock, contours, oscillators, filter, VCA, distortion */
     float busEnv = 0.0f;                         /* (the poly summing bus's compressor) */
-    void subProg(Engine &e) const;
+    void subProg(Engine &e, bool bass = false) const;
     void fxChunk();                              /* after the voices: chorus, hall, volume, the output stage */
     void polyChunk();                            /* POLY 4 / 8: the voices, each a whole Poly D on one note, summed */
     void polyAssign();
-    static constexpr int NSUB = 8;
+    static constexpr int NSUB = 9, BASSV = 8;   /* (8 poly voices, and LOW SPLIT's mono bass) */
     Engine *sub[NSUB] = {};                      /* (the poly voices; made in prepare, never on the audio thread) */
     int subId[NSUB], subNote[NSUB];
     uint32_t subAge[NSUB] = {}, subRel[NSUB] = {};
