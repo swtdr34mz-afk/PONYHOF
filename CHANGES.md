@@ -5,6 +5,8 @@ Discord post as they are; `[minor]` / `[major]` on a line for a bigger version s
 post), and leave VERSION alone. After the merge into main the release is made by itself (auto-release.yml).
 
 ## Unreleased
+
+## 1.5
 - LOW SPLIT now follows AUTO DAMP like the rest: a chord let go rings out whole, a new key ends what still rings
 - LOW SPLIT works in POLY 4 / 8 too: the bass under the split on oscillator 4, mono, the chords over it on oscillators 1-3
 
