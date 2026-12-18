@@ -7,7 +7,7 @@
 namespace f5
 {
 static const char *const ONOFF[] = {"Off", "On"};
-static const char *const MODE[] = {"Mono", "Unison", "Poly"};
+static const char *const MODE[] = {"Mono", "Unison", "Para"};
 const char *const RANGE_NAME[NRANGE] = {"Lo", "32'", "16'", "8'", "4'", "2'"};
 const char *const WAVE_NAME[NWAVE] = {"Triangle", "Triangle-Saw", "Sawtooth", "Square", "Medium Pulse", "Narrow Pulse"};
 /* oscillator 4: the triangle-saw is a reverse saw there (the manual) */
@@ -17,7 +17,7 @@ static const char *const SRC_B[] = {"Noise", "LFO"};
 static const char *const FMODE[] = {"Lo", "Hi"};
 static const char *const NOISE[] = {"White", "Pink"};
 static const char *const LFOSH[] = {"Triangle", "Shark", "Sawtooth", "Ramp", "Square", "Wide Pulse", "Narrow Pulse", "Sample & Hold"};
-static const char *const VOICES[] = {"Paraphonic 4", "Poly 4", "Poly 8"};
+static const char *const VOICES[] = {"Paraphonic", "Poly 4", "Poly 8"};
 static const char *const LFODEST[] = {"Pitch", "Osc 4", "Cutoff", "Emphasis", "Loudness", "Distortion"};
 static const char *const TRANSP[] = {"Down", "Norm", "Up"};
 static const char *const ARPMODE[] = {"Up", "Down", "Up+Down", "Random", "As Played"};

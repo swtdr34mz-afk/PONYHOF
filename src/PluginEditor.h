@@ -48,6 +48,7 @@ public:
     void openPage(Page p, int at = 0);
     void selectTurn(int d);
     void valueTurn(int d);
+    void voiceMenu(juce::Rectangle<int> screen);   /* PARA / POLY 4 / POLY 8 (a right click on the display) */
     void touch(int p);                           /* a parameter in hand */
     void touchGlobal(juce::RangedAudioParameter *);
     void entryMenu(juce::Rectangle<int> screen);

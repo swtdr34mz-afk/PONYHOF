@@ -624,7 +624,11 @@ public:
             g.setColour(proc.value(P_ARP_ON) ? col::oled : col::oledDim);
             g.drawText(PARAMS[P_ARP_MODE].choice[jlimit(0, NARPMODE - 1, proc.value(P_ARP_MODE))], bot.withHeight(15.0f), Justification::centredLeft, false);
             g.setColour(col::oled);
-            g.drawText(PARAMS[P_MODE].choice[jlimit(0, NMODE - 1, proc.value(P_MODE))], bot.withHeight(15.0f), Justification::centredRight, false);
+            {
+                const int md = jlimit(0, NMODE - 1, proc.value(P_MODE)), vc = proc.value(P_VOICES);
+                const char *mt = md == MD_POLY && vc == VC_POLY4 ? "POLY 4" : md == MD_POLY && vc == VC_POLY8 ? "POLY 8" : md == MD_MONO ? "MONO" : md == MD_UNI ? "UNISON" : "PARA";
+                g.drawText(mt, bot.withHeight(15.0f), Justification::centredRight, false);
+            }
             g.setColour(col::oledDim);
             g.setFont(sans(10.5f));
             g.drawText("ARP", bot.withTrimmedTop(15.0f), Justification::centredLeft, false);
@@ -736,6 +740,11 @@ public:
     }
     void mouseDown(const juce::MouseEvent &e) override
     {
+        /* a right click on the home page: PARA (the original's paraphony) or true POLY with 4 or 8 voices */
+        if (e.mods.isPopupMenu() && panel.page == Panel::P_HOME && !panel.shownGlobal && panel.shownParam < 0) {
+            panel.voiceMenu(getScreenBounds());
+            return;
+        }
         /* a right click: the host's menu for the parameter on show */
         if (hostMenu(*this, e, panel.shownGlobal ? panel.shownGlobal : panel.shownParam >= 0 ? panel.proc.param(panel.shownParam) : nullptr))
             return;
@@ -1124,6 +1133,24 @@ void Panel::entryMenu(juce::Rectangle<int> screen)
     });
 }
 
+void Panel::voiceMenu(juce::Rectangle<int> screen)
+{
+    juce::PopupMenu m;
+    const int md = proc.value(P_MODE), vc = proc.value(P_VOICES);
+    m.addSectionHeader("VOICES");
+    m.addItem(1, "Paraphonic (original, 4 oscillators)", true, md == MD_POLY && vc == VC_PARA4);
+    m.addItem(2, "Poly 4 voices", true, md == MD_POLY && vc == VC_POLY4);
+    m.addItem(3, "Poly 8 voices", true, md == MD_POLY && vc == VC_POLY8);
+    juce::Component::SafePointer<Panel> self(this);
+    m.showMenuAsync(juce::PopupMenu::Options().withTargetScreenArea(screen).withMinimumWidth(220), [self](int r) {
+        if (!self || r <= 0)
+            return;
+        self->proc.setValue(P_VOICES, r == 2 ? VC_POLY4 : r == 3 ? VC_POLY8 : VC_PARA4);
+        self->proc.setValue(P_MODE, MD_POLY);
+        self->touch(P_MODE);
+    });
+}
+
 void Panel::programMenu(juce::Rectangle<int> screen)
 {
     juce::PopupMenu m;
@@ -1259,7 +1286,20 @@ void Panel::build()
     /* ---- CONTROLLERS */
     knob(CA, R[0], P_TUNE, KD * 1.36f)->big = true;
     rocker(CB, R[0] + 6.0f, P_OSC_MOD, TURQ);
-    rocker(CA, R[1], P_MODE, GREEN, 3);
+    for (int i = 0; i < 3; i++) {   /* MODE: three small keys, MONO / UNI / PARA (PARA's key: the original's paraphony) */
+        auto *b = add<Btn>([this, i] {
+            proc.setValue(P_MODE, i);
+            if (i == MD_POLY)
+                proc.setValue(P_VOICES, VC_PARA4);
+            touch(P_MODE);
+        },
+                           [this, i] { return proc.value(P_MODE) == i && (i != MD_POLY || proc.value(P_VOICES) == VC_PARA4); });
+        b->param = [this] { return proc.param(P_MODE); };
+        b->style = 3;
+        b->fw = 19.0f;
+        b->fh = 19.0f;
+        place(b, CA + 24.0f * (float)(i - 1), R[1] - 2.0f, 23.0f, 30.0f);
+    }
     rocker(CB, R[1], P_AUTODAMP, GREEN);
     knob(CA, R[2], P_GLIDE);
     knob(CB, R[2], P_MODMIX);
@@ -1555,9 +1595,9 @@ void Panel::paintBackgroundRaw(juce::Graphics &g, float sc)
     two(CB, R[0] - 30.0f, "OSCILLATOR", "MODULATION", 8.0f);
     small(CB + 18.0f, R[0] + 26.0f, "ON", 7.0f);
     small(CA, R[1] - 26.0f, "MODE", 9.0f);
-    small(CA - 22.0f, R[1] + 24.0f, "MONO", 6.5f);
+    small(CA - 24.0f, R[1] + 24.0f, "MONO", 6.5f);
     small(CA, R[1] + 24.0f, "UNI", 6.5f);
-    small(CA + 22.0f, R[1] + 24.0f, "POLY", 6.5f);
+    small(CA + 24.0f, R[1] + 24.0f, "PARA", 6.5f);
     small(CB, R[1] - 26.0f, "AUTO DAMP", 9.0f);
     small(CB + 18.0f, R[1] + 24.0f, "ON", 7.0f);
     small(CA, R[2] - 46.0f, "GLIDE", 9.5f);
