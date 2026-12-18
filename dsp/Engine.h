@@ -103,6 +103,7 @@ public:
     int seqStep() const;
     bool clockBeat() const;
     float bpmNow() const { return bpmCur; }
+    float lfoPhase() const { return lfoPh; }   /* (for the tests) */
     float lfoValue(int) const { return lfoOut; }
     float meter() const { return meterLvl; }
     bool overload() const { return overN > 0; }

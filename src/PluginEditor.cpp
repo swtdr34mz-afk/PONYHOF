@@ -896,6 +896,8 @@ Panel::~PnyPanel()
 
 juce::String Panel::valueText(int p, int v) const
 {
+    if ((p == P_LFO_RATE && proc.value(P_LFO_SYNC)) || (p == P_LFO2_RATE && proc.value(P_LFO2_SYNC)))   /* (synced: a note value) */
+        return LFO_SYNC_NAME[juce::jlimit(0, NLFOSYNC - 1, v * NLFOSYNC / 128)];
     char t[40];
     paramText(p, v, t, sizeof t);
     return juce::String(t);
@@ -1482,6 +1484,7 @@ void Panel::build()
             knob(x0 + LFD, BY - 20.0f, l ? P_LFO2_AMT : P_LFO_AMT, LK);
             knob(x0, BY + 30.0f, l ? P_LFO2_SHAPE : P_LFO_SHAPE, LK)->stepped = true;
             knob(x0 + LFD, BY + 30.0f, l ? P_LFO2_DEST : P_LFO_DEST, LK)->stepped = true;
+            onKey(x0 - 50.0f, BY + 40.0f, l ? P_LFO2_SYNC : P_LFO_SYNC, 15.0f, false, juce::Colour());   /* SYNC: under its name */
         }
         onKey(SPX, BY - 26.0f, P_SPLIT_ON, 0, true, juce::Colour(0xffff6a1c));
         knob(SPX + 84.0f, BY + 5.0f, P_SPLIT_NOTE, KD * 0.70f);
@@ -1811,6 +1814,7 @@ void Panel::paintBackgroundRaw(juce::Graphics &g, float sc)
         for (int l = 0; l < 2; l++) {
             const float x0 = LFX[l];
             sideTitle(x0 - 50.0f, l ? "LFO 2" : "LFO 1");
+            small(x0 - 50.0f, BY + 55.0f, "SYNC", 6.0f);
             small(x0, BY - 50.0f, "RATE", 6.5f);
             small(x0 + LFD, BY - 50.0f, "AMOUNT", 6.5f);
             scale(x0, BY - 20.0f, LK, {"", "", "", "", "", ""});

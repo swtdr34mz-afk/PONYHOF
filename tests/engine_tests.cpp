@@ -316,6 +316,25 @@ int main()
         delete e;
     }
 
+    std::printf("LFO SYNC: on the tempo, a quarter note at 120 BPM is 2 Hz\n");
+    {
+        Engine *e = fresh(init);
+        e->setParam(P_LFO_SYNC, 1);
+        e->setParam(P_LFO_RATE, 4 * 128 / NLFOSYNC + 1);   /* (1/4) */
+        e->host(false, 0, 120, false);
+        e->setParam(P_BPM, 120);
+        int wraps = 0; float last = -1.0f;
+        float L[64], R[64];
+        for (int i = 0; i < 48000 / 64; i++) {
+            e->render(L, R, 64);
+            float ph = e->lfoPhase();
+            if (last >= 0.0f && ph < last - 0.5f) wraps++;
+            last = ph;
+        }
+        CHECK(wraps >= 1 && wraps <= 3, "%d cycles in a second, not 2", wraps);
+        delete e;
+    }
+
     std::printf("LOW SPLIT: under C3 oscillator 4 alone, a mono bass; above, oscillators 1-3 the chord\n");
     {
         Engine *e = fresh(init);
@@ -333,6 +352,10 @@ int main()
         render(*e, 0.05);
         CHECK(e->oscNote(3) == 40, "the bass is mono, last key: oscillator 4 plays %d", e->oscNote(3));
         CHECK(e->oscNote(0) >= 64 && e->oscNote(1) >= 64 && e->oscNote(2) >= 64, "a low key took an upper oscillator");
+        {   /* (and it sounds: the contours open with the split on too) */
+            Run rs = render(*e, 0.1);
+            CHECK(rs.peak > 0.01f, "LOW SPLIT on: silent (peak %f)", rs.peak);
+        }
         e->noteOff(36); e->noteOff(40);
         render(*e, 0.05);
         CHECK(e->oscGate(3) < 0.01f, "the bass rang on with its keys up");

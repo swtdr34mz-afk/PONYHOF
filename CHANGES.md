@@ -1,6 +1,8 @@
 # PONYHOF – changes
 
-The newest first. Pull requests put their notes under "## Unreleased"- The keys light in their section's colour: orange in the mixer, effects and LOW SPLIT, green for MODE and AUTO DAMP, white for DECAY and GLIDE, red POWER
+The newest first. Pull requests put their notes under "## Unreleased"- LFO 1 and LFO 2: a SYNC key each - RATE becomes a note value (4 bars to 1/64), locked to the bar while the host plays
+- Fixed: LOW SPLIT on stayed silent
+- The keys light in their section's colour: orange in the mixer, effects and LOW SPLIT, green for MODE and AUTO DAMP, white for DECAY and GLIDE, red POWER
 - Every switch is now an ON/OFF key in the sequencer's style (lit is on); OSC 4 / FILTER EG and NOISE / LFO as two small keys; NOISE: lit is PINK
 - MODE: three small keys MONO / UNI / PARA (PARA: the original's paraphony); POLY 4 / POLY 8 from a right click on the display
 , each point on one line (the notes go into the

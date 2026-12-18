@@ -17,6 +17,10 @@ enum Range { RG_LO, RG_32, RG_16, RG_8, RG_4, RG_2, NRANGE };
 /* the Minimoog's six: triangle, shark tooth (triangle-saw), sawtooth, square, wide and narrow rectangle */
 enum Waveform { WF_TRI, WF_SHARK, WF_SAW, WF_SQUARE, WF_WIDE, WF_NARROW, NWAVE };
 enum LfoShape { LS_TRI, LS_SHARK, LS_SAW, LS_RAMP, LS_SQUARE, LS_WIDE, LS_NARROW, LS_SH, NLFOSHAPE };
+/* a synced LFO's cycle in beats, RATE across them from slow to fast */
+constexpr int NLFOSYNC = 12;
+extern const float LFO_SYNC_BEATS[NLFOSYNC];
+extern const char *const LFO_SYNC_NAME[NLFOSYNC];
 enum Voices { VC_PARA4, VC_POLY4, VC_POLY8, NVOICES };
 enum LfoDest { LD_PITCH, LD_OSC4, LD_CUTOFF, LD_EMPH, LD_VOLUME, LD_DIST, NLFODEST };
 enum ArpMode { AM_UP, AM_DOWN, AM_UPDOWN, AM_RANDOM, AM_ASSIGN, NARPMODE };
@@ -53,6 +57,7 @@ enum Param {
     /* the Model D mod: the oscillators and the LFO restarted by each gate */
     P_RST_12, P_RST_34, P_RST_LFO,
     P_LFO_DEST, P_LFO_AMT, P_LFO2_RATE, P_LFO2_SHAPE, P_LFO2_DEST, P_LFO2_AMT, P_SPLIT_ON, P_SPLIT_NOTE, P_VOICES,
+    P_LFO_SYNC, P_LFO2_SYNC,   /* the LFOs on the tempo (RATE: a note value) */
     NPARAM
 };
 

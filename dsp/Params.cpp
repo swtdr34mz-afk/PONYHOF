@@ -95,7 +95,11 @@ const ParamDef PARAMS[NPARAM] = {
     C("lfo2_dest", "LFO 2 Destination", NLFODEST, LD_CUTOFF, LFODEST), N("lfo2_amt", "LFO 2 Amount", -64, 63, 0),
     B("split_on", "Low Split", 0), N("split_note", "Split Point", 24, 96, 60),
     C("voices", "Voices", NVOICES, VC_PARA4, VOICES),
+    B("lfo_sync", "LFO 1 Sync", 0), B("lfo2_sync", "LFO 2 Sync", 0),
 };
+
+const float LFO_SYNC_BEATS[NLFOSYNC] = {16.0f, 8.0f, 4.0f, 2.0f, 1.0f, 2.0f / 3.0f, 0.5f, 1.0f / 3.0f, 0.25f, 1.0f / 6.0f, 0.125f, 1.0f / 16.0f};
+const char *const LFO_SYNC_NAME[NLFOSYNC] = {"4 bars", "2 bars", "1 bar", "1/2", "1/4", "1/4 T", "1/8", "1/8 T", "1/16", "1/16 T", "1/32", "1/64"};
 
 void paramText(int p, int v, char *out, int n)
 {

@@ -389,7 +389,7 @@ void Engine::assign()
         o.gt = 1.0f;
     };
     int mode = P[P_MODE];
-    if (P[P_SPLIT_ON]) {
+    if (P[P_SPLIT_ON] && nAct > 0) {   /* (no key down: the release below, as without the split) */
         /* LOW SPLIT: under the split point oscillator 4 alone, a mono bass (the last key down); above it oscillators
            1-3 share the chords, each its own note */
         const int sp = P[P_SPLIT_NOTE];
@@ -432,6 +432,17 @@ void Engine::assign()
                     if (O[j].age < ba) { ba = O[j].age; have = j; }
             }
             give(O[have], a);
+        }
+        keyNote = act[nAct - 1].note;
+        if (!gateOn) {                           /* the first key: the contours start (as below) */
+            gateOn = true;
+            stF = stA = 1;
+            accent = 0.0f;
+            for (int i = 0; i < NOSC; i++)
+                if (P[i < 2 ? P_RST_12 : P_RST_34])
+                    O[i].reset = true;
+            if (P[P_RST_LFO])
+                lfoPh = 0.25f;
         }
         return;
     }
@@ -949,6 +960,10 @@ void Engine::polyChunk()
         e.tuneSemis = tuneSemis;
         e.warm = warm;
         e.warmT = warmT;
+        e.hostSync = hostSync;                   /* (the tempo and the bar for a synced LFO) */
+        e.hostPlaying = hostPlaying;
+        e.hostBpm = hostBpm;
+        e.pos = pos;
         e.voiceChunk();
         for (int s = 0; s < CH; s++)
             sum[s] += e.outL[s];
@@ -1031,15 +1046,27 @@ void Engine::voiceChunk()
     run(envA, stA, P[P_AE_ATT], P[P_AE_DEC], P[P_AE_SUS], tsc);
 
     /* the LFO */
-    float lfoHz = 0.05f * std::pow(4000.0f, (float)P[P_LFO_RATE] / 127.0f);       /* 0.05 .. 200 Hz */
+    /* SYNC: RATE picks a note value; with the host playing, the phase follows its bar */
+    auto syncBeats = [&](int rate) { return LFO_SYNC_BEATS[std::min(NLFOSYNC - 1, rate * NLFOSYNC / 128)]; };
+    auto advance = [&](float &ph, int rateP, int syncP) {
+        if (P[syncP]) {
+            float beats = syncBeats(P[rateP]);
+            if (hostSync && hostPlaying)
+                ph = (float)(pos / beats - std::floor(pos / beats));
+            else {
+                ph += bpmCur / 60.0f / beats * dt;
+                ph -= std::floor(ph);
+            }
+            return;
+        }
+        ph += 0.05f * std::pow(4000.0f, (float)P[rateP] / 127.0f) * dt;   /* 0.05 .. 200 Hz */
+        ph -= std::floor(ph);
+    };
     float pp = lfoPh;
-    lfoPh += lfoHz * dt;
-    lfoPh -= std::floor(lfoPh);
+    advance(lfoPh, P_LFO_RATE, P_LFO_SYNC);
     lfoOut = lfoShape(lfoPh, pp, P[P_LFO_SHAPE], 0);
-    float lfo2Hz = 0.05f * std::pow(4000.0f, (float)P[P_LFO2_RATE] / 127.0f);
     pp = lfo2Ph;
-    lfo2Ph += lfo2Hz * dt;
-    lfo2Ph -= std::floor(lfo2Ph);
+    advance(lfo2Ph, P_LFO2_RATE, P_LFO2_SYNC);
     lfo2Out = lfoShape(lfo2Ph, pp, P[P_LFO2_SHAPE], 1);
     /* where the two LFOs go (each its own destination and amount, -1 .. 1) */
     float dst[NLFODEST] = {0, 0, 0, 0, 0, 0};
