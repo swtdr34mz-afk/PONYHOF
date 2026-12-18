@@ -69,7 +69,7 @@ enum Kind : uint8_t {
     K_TENTH,    /* 0..127 shown as the panel's 0.0 .. 10.0 */
     K_FREQ,     /* an oscillator's FREQUENCY: -7 .. +7 semitones */
     K_CUTOFF,   /* the cutoff: the panel's -4 .. +4 */
-    K_CENTS
+    K_CENTS, K_NOTE
 };
 
 struct ParamDef {

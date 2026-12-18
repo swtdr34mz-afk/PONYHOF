@@ -143,6 +143,7 @@ void Engine::prepare(double sampleRate)
     limG = 1.0f;
     smOk = false;
     smCut = false;
+    smKnob = false;
     envF = envA = 0.0f;
     stF = stA = 0;
     gpos = CH;
@@ -487,7 +488,13 @@ void Engine::assign()
                 int best = -1;
                 uint32_t ba = 0xFFFFFFFFu;
                 int bestJ = -1;
-                for (int j = 0; j < nk; j++) {   /* a free one, the next in turn: the Poly D goes round its oscillators */
+                for (int j = 0; j < nk; j++)     /* the same key again: back on the oscillator still ringing with it */
+                    if (O[ks[j]].id < 0 && O[ks[j]].note == act[i].note && O[ks[j]].gt > 0.5f && envA > 0.001f)
+                        bestJ = j;               /* (handing it to another would cut its tail and start a new phase: a click) */
+                const bool again = bestJ >= 0;
+                if (again)
+                    best = ks[bestJ];
+                for (int j = 0; !again && j < nk; j++) {   /* a free one, the next in turn: the Poly D goes round its oscillators */
                     Osc &o = O[ks[j]];           /* (a single line, from the keys, the arp or the sequencer, steps */
                     if (o.id >= 0)               /*  through 1, 2, 3, 4: its "wave sequencing") */
                         continue;
@@ -954,12 +961,7 @@ void Engine::polyChunk()
     float sum[CH] = {};
     for (int v = 0; v < polyN; v++) {
         Engine &e = *sub[v];
-        std::memcpy(e.prog.p, prog.p, sizeof prog.p);
-        e.prog.p[P_MODE] = MD_MONO;
-        e.prog.p[P_ARP_ON] = 0;
-        e.prog.p[P_SEQ_PLAY] = 0;
-        e.prog.p[P_SPLIT_ON] = 0;
-        e.prog.p[P_VOICES] = VC_PARA4;
+        subProg(e);
         e.bendV = bendV;
         e.mwV = mwV;
         e.prV = prV;
@@ -975,13 +977,34 @@ void Engine::polyChunk()
         for (int s = 0; s < CH; s++)
             sum[s] += e.outL[s];
     }
-    const float g = polyN > 4 ? 0.42f : 0.55f;   /* (many voices into one output stage) */
-    for (int s = 0; s < CH; s++)
-        outL[s] = sum[s] * g;
+    /* many voices into one output stage: as on a poly's summing bus, a gentle compressor (3:1 above the threshold,
+       quick to catch a chord, slow to let go) keeps full chords from piling up into the limiter, single notes pass
+       untouched */
+    const float g = polyN > 4 ? 0.62f : 0.9f, thr = 0.26f;
+    const float atk = 1.0f - std::exp(-1.0f / (0.003f * sr)), rel = 1.0f - std::exp(-1.0f / (0.18f * sr));
+    for (int s = 0; s < CH; s++) {
+        float x = sum[s] * g, a = std::fabs(x);
+        busEnv += (a - busEnv) * (a > busEnv ? atk : rel);
+        float want = busEnv > thr ? std::pow(busEnv / thr, -2.0f / 3.0f) : 1.0f;
+        outL[s] = x * want;
+    }
+}
+
+void Engine::subProg(Engine &e) const
+{
+    /* a poly voice: this program, played as one MONO voice of all four oscillators */
+    std::memcpy(e.prog.p, prog.p, sizeof prog.p);
+    e.prog.p[P_MODE] = MD_MONO;
+    e.prog.p[P_ARP_ON] = 0;
+    e.prog.p[P_SEQ_PLAY] = 0;
+    e.prog.p[P_SPLIT_ON] = 0;
+    e.prog.p[P_VOICES] = VC_PARA4;
 }
 
 void Engine::polyAssign()
 {
+    for (int v = 0; v < polyN; v++)           /* (before any key reaches a voice: else a key in the very first block */
+        subProg(*sub[v]);                     /*  is shared out as in PARA, OSC 1 alone) */
     for (int v = 0; v < polyN; v++) {
         if (subId[v] < 0)
             continue;
@@ -1123,12 +1146,22 @@ void Engine::voiceChunk()
     /* the filter's cutoff in octaves over 20 Hz: the knob, the contour, the keyboard, the velocity, the accent */
     float vel = lastVel;
     float trk = (P[P_KB1] ? 1.0f / 3.0f : 0.0f) + (P[P_KB2] ? 2.0f / 3.0f : 0.0f);
-    float cutOct = (float)P[P_CUTOFF] * (10.0f / 1023.0f) + vcm[NOSC].cutoff + trk * ((float)keyNote - 60.0f) / 12.0f +
+    /* (the CUTOFF and EMPHASIS knobs glide to a new value over about 30 ms: a knob turned by hand, a host's automation
+       arrive in steps, once per block or per mouse move, which the filter would otherwise play as a staircase) */
+    const float knA = 1.0f - std::exp(-(float)(CH * 2) / (0.03f * sr2));
+    if (!smKnob) {
+        knCut = (float)P[P_CUTOFF];
+        knEm = (float)P[P_EMPH];
+        smKnob = true;
+    }
+    knCut += ((float)P[P_CUTOFF] - knCut) * knA;
+    knEm += ((float)P[P_EMPH] - knEm) * knA;
+    float cutOct = knCut * (10.0f / 1023.0f) + vcm[NOSC].cutoff + trk * ((float)keyNote - 60.0f) / 12.0f +
                    (float)P[P_VEL_FLT] / 127.0f * (vel - 0.7f) * 2.0f + accent * 0.6f;
     cutOct += dst[LD_CUTOFF] * 4.0f;
     float contour = (float)P[P_CONTOUR] / 127.0f * 5.0f;
     /* the emphasis as measured on a Moog ladder (KONSEQUENT 73: 4.6 * r^0.8); the cutoff shapes the loop further below */
-    const float rEm = (float)P[P_EMPH] / 127.0f;
+    const float rEm = knEm / 127.0f;
     float k = clampf(4.6f * std::pow(rEm, 0.8f) * (1.0f + 0.04f * rEm) + vcm[NOSC].reso * 0.3f + dst[LD_EMPH] * 2.0f, 0.0f, 5.2f);
     bool hp = P[P_FMODE] == 1;
 

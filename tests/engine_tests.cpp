@@ -6,6 +6,7 @@
 #include "Presets.h"
 #include <cmath>
 #include <cstdio>
+#include <string>
 #include <vector>
 #include <cstdlib>
 
@@ -233,6 +234,72 @@ int main()
         delete e;
     }
 
+    std::printf("POLY 4 / 8: full chords stay under the limiter, even with every oscillator at 10\n");
+    {
+        for (int vc : {VC_POLY4, VC_POLY8}) {
+            Program p = init;
+            p.p[P_MODE] = MD_POLY;
+            p.p[P_VOICES] = (int16_t)vc;
+            for (int v : {P_O1_VOL, P_O2_VOL, P_O3_VOL, P_O4_VOL})
+                p.p[v] = 127;
+            Engine *e = fresh(p);
+            render(*e, 0.05);
+            for (int n : {36, 48, 55, 60, 64, 67, 71, 74})
+                e->noteOn(n, 1.0f);
+            render(*e, 0.5);
+            Run r = render(*e, 1.0);
+            CHECK(r.peak < 0.68f, "voices %d: peak %f, the limiter at work", vc, r.peak);
+            delete e;
+        }
+    }
+
+    std::printf("POLY: a key in the very first block plays all four oscillators\n");
+    {
+        Program p = init;
+        p.p[P_MODE] = MD_POLY;
+        p.p[P_VOICES] = VC_POLY4;
+        p.p[P_O1_ON] = 0;                        /* (OSC 1 off: what sounds comes from 2-4) */
+        Engine *e = fresh(p);
+        e->noteOn(60, 0.8f);
+        Run r = render(*e, 0.5);
+        CHECK(r.rms > 0.01f, "OSC 2-4 silent (rms %f)", r.rms);
+        delete e;
+    }
+
+    std::printf("the split point by name, C2 by default\n");
+    {
+        char t[16];
+        paramText(P_SPLIT_NOTE, init.p[P_SPLIT_NOTE], t, sizeof t);
+        CHECK(std::string(t) == "C2", "default split %s", t);
+        paramText(P_SPLIT_NOTE, 61, t, sizeof t);
+        CHECK(std::string(t) == "C#3", "61 reads %s", t);
+    }
+
+    std::printf("CUTOFF turned in steps (one per block) glides, no staircase, also while striking a key again and again\n");
+    {
+        Engine *e = fresh(init);
+        float last = 0.0f, worst = 0.0f;
+        int v = 300;
+        for (int blk = 0; blk < 40; blk++) {
+            if (blk % 4 == 0)
+                e->noteOn(60, 0.8f);
+            if (blk % 4 == 2)
+                e->noteOff(60);
+            v += 20;                              /* (a knob turned: 20 steps a block) */
+            e->setParam(P_CUTOFF, v);
+            for (int c = 0; c < 1024 / 16; c++) {
+                float L[16], R[16];
+                e->render(L, R, 16);
+                float now = e->cutNow();
+                if (blk > 0)
+                    worst = std::max(worst, std::fabs(now - last));
+                last = now;
+            }
+        }
+        CHECK(worst < 0.02f, "cutoff jumps %.3f octaves at once", worst);
+        delete e;
+    }
+
     std::printf("chorus adds no whistle in the highs, at 44.1 / 48 / 96 kHz\n");
     {
         /* (once the bucket clock's held steps and an added hiss made a shrill tone that swept from side to side) */
@@ -357,6 +424,29 @@ int main()
         delete e;
     }
 
+    std::printf("PARA: the same key struck again quickly stays on its ringing oscillator (no click)\n");
+    {
+        Program p = init;
+        p.p[P_MODE] = MD_POLY;
+        p.p[P_DECAY_SW] = 1;                     /* (a long release: the key comes back while it still rings) */
+        Engine *e = fresh(p);
+        float L[256], R[256];
+        int first = -1, moved = 0;
+        for (int k = 0; k < 5; k++) {
+            e->noteOn(60, 0.8f);
+            for (int t = 0; t < 8; t++) e->render(L, R, 256);
+            for (int i = 0; i < 4; i++)
+                if (e->oscNote(i) == 60 && e->oscGate(i) > 0.5f) {
+                    if (first < 0) first = i;
+                    moved += i != first;
+                }
+            e->noteOff(60);
+            for (int t = 0; t < 4; t++) e->render(L, R, 256);
+        }
+        CHECK(first >= 0 && moved == 0, "the key moved to another oscillator %d times", moved);
+        delete e;
+    }
+
     std::printf("PARA: a single line goes round the four oscillators (keys and arp)\n");
     {
         Engine *e = fresh(init);
@@ -408,7 +498,7 @@ int main()
         delete e;
     }
 
-    std::printf("LOW SPLIT: under C3 oscillator 4 alone, a mono bass; above, oscillators 1-3 the chord\n");
+    std::printf("LOW SPLIT: under C2 (the default) oscillator 4 alone, a mono bass; above, oscillators 1-3 the chord\n");
     {
         Engine *e = fresh(init);
         e->setParam(P_SPLIT_ON, 1);
