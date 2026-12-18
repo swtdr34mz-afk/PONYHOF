@@ -5,6 +5,7 @@ Discord post as they are; `[minor]` / `[major]` on a line for a bigger version s
 post), and leave VERSION alone. After the merge into main the release is made by itself (auto-release.yml).
 
 ## Unreleased
+- PARA: each new note takes the next oscillator in turn, as on the hardware - a single line from the keys, the arpeggiator or the sequencer now steps through oscillators 1 to 4 (give them different waves for the classic wave sequencing)
 
 ## 1.0
 - First version: a paraphonic synth in the spirit of the Behringer Poly D - four oscillators with the Minimoog's six waveforms, MONO / UNISON / PARA with AUTO DAMP, true POLY with 4 or 8 voices (a right click on the display), the 24 dB ladder with EMPHASIS up to self-oscillation, filter and loudness contours, MODULATION MIX, feedback, distortion, the Juno-style chorus I / II / I+II, a big hall, arpeggiator and a 32-step sequencer.

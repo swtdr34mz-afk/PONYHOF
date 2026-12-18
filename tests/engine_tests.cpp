@@ -182,12 +182,12 @@ int main()
         for (int i = 0; i < 4; i++)
             on += e->oscGate(i) > 0.5f;
         CHECK(on == 2, "%d ringing", on);
-        e->noteOn(67, 0.8f);                     /* a new key: the ringing one ends */
+        e->noteOn(67, 0.8f);                     /* a new key takes the next oscillator in turn: the ringing one rings on */
         render(*e, 0.05);
         on = 0;
         for (int i = 0; i < 4; i++)
             on += e->oscGate(i) > 0.5f;
-        CHECK(on == 2, "%d after a new key (60 and 67)", on);
+        CHECK(on == 3, "%d after a new key (60, 67 and the ringing 64)", on);
         delete e;
     }
 
@@ -313,6 +313,38 @@ int main()
         Engine *e = fresh(init);
         Run r = render(*e, 0.5);
         CHECK(r.peak == 0.0f, "peak %f", r.peak);
+        delete e;
+    }
+
+    std::printf("PARA: a single line goes round the four oscillators (keys and arp)\n");
+    {
+        Engine *e = fresh(init);
+        e->setParam(P_MODE, MD_POLY);
+        int seen[4] = {0, 0, 0, 0};
+        float L[256], R[256];
+        for (int k = 0; k < 4; k++) {
+            e->noteOn(48 + k * 2, 0.8f);
+            for (int t = 0; t < 8; t++) e->render(L, R, 256);
+            for (int i = 0; i < 4; i++) if (e->oscNote(i) == 48 + k * 2 && e->oscGate(i) > 0.5f) seen[i]++;
+            e->noteOff(48 + k * 2);
+            for (int t = 0; t < 8; t++) e->render(L, R, 256);
+        }
+        CHECK(seen[0] == 1 && seen[1] == 1 && seen[2] == 1 && seen[3] == 1, "single notes: %d %d %d %d (want one each)", seen[0], seen[1], seen[2], seen[3]);
+        delete e;
+    }
+    {
+        Engine *e = fresh(init);
+        e->setParam(P_MODE, MD_POLY);
+        e->setParam(P_ARP_ON, 1);
+        e->host(false, 0, 120, false);
+        for (int n : {48, 52, 55}) e->noteOn(n, 0.8f);
+        bool used[4] = {false, false, false, false};
+        float L[256], R[256];
+        for (int t = 0; t < 48000 * 2 / 256; t++) {
+            e->render(L, R, 256);
+            for (int i = 0; i < 4; i++) if (e->oscGate(i) > 0.5f) used[i] = true;
+        }
+        CHECK(used[0] && used[1] && used[2] && used[3], "arp in PARA: oscillators used %d %d %d %d", used[0], used[1], used[2], used[3]);
         delete e;
     }
 
