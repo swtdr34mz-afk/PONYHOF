@@ -10,7 +10,7 @@ Discord post as they are; `[minor]` / `[major]` on a line for a bigger version s
 post), and leave VERSION alone. After the merge into main the release is made by itself (auto-release.yml).
 
 ## Unreleased
-- [major] First version: a paraphonic synth in the spirit of the Behringer Poly D - four oscillators with the Minimoog's six waveforms, MONO / UNISON / POLY with AUTO DAMP, the 24 dB ladder with EMPHASIS up to self-oscillation, filter and loudness contours, MODULATION MIX, feedback, distortion, the Juno-style chorus I / II / I+II, a big hall, arpeggiator and a 32-step sequencer.
+- [major] First version: a paraphonic synth in the spirit of the Behringer Poly D - four oscillators with the Minimoog's six waveforms, MONO / UNISON / PARA with AUTO DAMP, true POLY with 4 or 8 voices, the 24 dB ladder with EMPHASIS up to self-oscillation, filter and loudness contours, MODULATION MIX, feedback, distortion, the Juno-style chorus I / II / I+II, a big hall, arpeggiator and a 32-step sequencer.
 - The Model D reset mod built in: each gate can restart oscillators 1+2, 3+4 and the LFO, so every note starts the same.
 - VOICES: Paraphonic 4 (the four oscillators shared), Poly 4 and Poly 8 (a whole voice per note, each with its own voice card).
 - Two extra LFOs on the strip: rate, amount, eight shapes (triangle, shark, saw, ramp, square, wide and narrow pulse, sample & hold) and a destination each.
