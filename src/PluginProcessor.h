@@ -16,6 +16,7 @@
 class PnyProcessor : public juce::AudioProcessor, public swtd::MidiLearnHost
 {
 public:
+    std::atomic<float> clockBpm{0.0f};          /* MIDI CLOCK coming in: its tempo (0: none) */
     swtd::MidiLearn midiLearn;                   /* the plugin's own MIDI learn (saved with the project) */
     swtd::MidiLearn &getMidiLearn() override { return midiLearn; }
     PnyProcessor();
@@ -114,6 +115,10 @@ public:
     bool edited() const;                         /* the sound no longer the stored program's */
 
 private:
+    /* MIDI CLOCK in: its tempo, run state and position (the audio thread's) */
+    double clkNow = 0.0, clkLast = -1.0, clkBpm = 0.0;
+    long long clkTicks = 0;
+    bool clkRun = false;
     f5::Engine engine;
     juce::RangedAudioParameter *params[f5::NPARAM] = {};
     int16_t sent[f5::NPARAM] = {};

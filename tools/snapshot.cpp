@@ -40,6 +40,24 @@ int main(int argc, char **argv)
         proc.setStateInformation(st.getData(), (int)st.getSize());
         std::printf("processed: peak %.3f, state %d bytes\n", peak, (int)st.getSize());
     }
+    if (std::getenv("CLOCK")) {                  /* CLOCK=1: MIDI clock at 140 BPM (and START) comes in: its tempo is taken */
+        const double rate = 48000.0, tick = rate * 60.0 / (140.0 * 24.0);
+        double next = 0.0;
+        juce::AudioBuffer<float> buf(2, 512);
+        for (int b = 0; b < 400; b++) {
+            juce::MidiBuffer m;
+            if (b == 2)
+                m.addEvent(juce::MidiMessage::midiStart(), 0);
+            for (; next < (b + 1) * 512.0; next += tick)
+                m.addEvent(juce::MidiMessage::midiClock(), (int)(next - b * 512.0));
+            buf.clear();
+            proc.processBlock(buf, m);
+        }
+        float got = proc.clockBpm.load();
+        std::printf("MIDI clock 140 BPM in: tempo %.2f\n", got);
+        if (std::fabs(got - 140.0f) > 1.0f)
+            return 1;
+    }
     std::unique_ptr<juce::AudioProcessorEditor> ed(proc.createEditor());
     ed->setSize(PnyPanel::W, PnyPanel::H);
     if (argc > 4)
