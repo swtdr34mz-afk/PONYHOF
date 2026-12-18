@@ -1463,6 +1463,12 @@ void Panel::paintBackgroundRaw(juce::Graphics &g, float sc)
     g.fillRect(face);
     drawCoat(g, face, sc);
     rvart::lampFalloff(g, face);
+    {   /* the lamp up left: a soft pool of light on the powder coat, fading across the panel (a touch, no beam) */
+        ColourGradient pool(Colour(0x16fff4e6), face.getX() + face.getWidth() * 0.18f, face.getY() - 40.0f,
+                            Colour(0x00fff4e6), face.getX() + face.getWidth() * 0.62f, face.getY() + face.getHeight() * 0.9f, true);
+        g.setGradientFill(pool);
+        g.fillRect(face);
+    }
     /* the strip under it: the piano hinge, then the black left-hand panel and ours */
     {
         auto strip = Rectangle<float>(CHEEK, FACE_B, (float)W - 2.0f * CHEEK, (float)H - FACE_B);

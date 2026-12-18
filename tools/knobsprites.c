@@ -105,7 +105,8 @@ static float env(float rx, float ry, float rz)
     float fill = 0.9f * sstep(0.90f, 0.97f, c2);
     float ceil = 0.006f + 0.06f * sstep(0.0f, 1.0f, -rx * 0.5f + ry * 0.8f) * sstep(0.3f, 0.8f, rz);
     float strip = 2.5f * sstep(0.50f, 0.60f, ry) * sstep(0.85f, 0.75f, ry) * sstep(0.30f, 0.40f, rz) * sstep(0.85f, 0.70f, rz) * sstep(0.75f, 0.2f, fabsf(rx + 0.2f));
-    return key + fill + ceil + strip;
+    float floorRefl = 0.030f * sstep(0.05f, -0.35f, rz);   /* (the panel's grey, seen in the gloss below the rim) */
+    return key + fill + ceil + strip + floorRefl;
 }
 
 int main(int argc, char **argv)

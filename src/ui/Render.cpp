@@ -1384,16 +1384,28 @@ void moogSprite(juce::Graphics &g, juce::Rectangle<float> r, int seed, int kind,
     const auto c = r.getCentre().translated(jdx, jdy);
     const float D = d * jsz;
     if (layer == 2) {   /* its shadow on the panel: soft, down and right, away from the lamp */
-        Path p; p.addEllipse(Rectangle<float>(D * 0.97f, D * 0.97f).withCentre(c));
-        DropShadow(Colour(0x9a000000), (int)(D * 0.16f), { (int)(D * 0.06f), (int)(D * 0.10f) }).drawForPath(g, p);
-        DropShadow(Colour(0x80000000), (int)(D * 0.05f), { 0, (int)(D * 0.03f) }).drawForPath(g, p);
+        /* a real lamp's shadow: dark and sharp where the knob stands, longer and softer away from it (the taller the
+           knob, the longer), and a breath of occlusion all round its foot */
+        Path p; p.addEllipse(Rectangle<float>(D * 0.95f, D * 0.95f).withCentre(c));
+        const float tall = kind == 1 ? 1.15f : kind == 2 ? 0.75f : 1.0f;
+        DropShadow(Colour(0x30000000), (int)(D * 0.30f * tall), { (int)(D * 0.16f * tall), (int)(D * 0.24f * tall) }).drawForPath(g, p);
+        DropShadow(Colour(0x55000000), (int)(D * 0.14f * tall), { (int)(D * 0.08f * tall), (int)(D * 0.12f * tall) }).drawForPath(g, p);
+        DropShadow(Colour(0x90000000), (int)(D * 0.05f), { (int)(D * 0.02f), (int)(D * 0.035f) }).drawForPath(g, p);
+        ColourGradient ao(Colour(0x00000000), c.x, c.y, Colour(0x00000000), c.x + D * 0.62f, c.y, true);
+        ao.addColour(0.74, Colour(0x00000000));
+        ao.addColour(0.80, Colour(0x50000000));
+        g.setGradientFill(ao);
+        g.fillEllipse(Rectangle<float>(D * 1.24f, D * 1.24f).withCentre(c));
         return;
     }
     const int idx = kind == 2 ? 2 + jlimit(0, 5, phase) : kind == 1 ? 1 : 0;
     const float scale = (float)g.getInternalContext().getPhysicalPixelScaleFactor();
-    const int px = jmax(8, (int)std::lround(D * 1.14f * scale));
+    /* (sizes in steps of 6 px, the store capped: dragging the window's size must not grow it without end) */
+    const int px = jmax(12, (int)std::lround(D * 1.14f * scale / 6.0f) * 6);
     const long key = (long)idx * 100000L + px;
     if (sprites == nullptr) sprites = new SpriteStore();
+    if (sprites->scaled.size() > 96)
+        sprites->scaled.clear();
     auto it = sprites->scaled.find(key);
     if (it == sprites->scaled.end()) {
         const auto &s = spriteSrc(idx);
