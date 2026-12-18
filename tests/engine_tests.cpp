@@ -183,12 +183,21 @@ int main()
         for (int i = 0; i < 4; i++)
             on += e->oscGate(i) > 0.5f;
         CHECK(on == 2, "%d ringing", on);
-        e->noteOn(67, 0.8f);                     /* a new key takes the next oscillator in turn: the ringing one rings on */
-        render(*e, 0.05);
+        e->noteOn(67, 0.8f);                     /* a new key ends the ringing one (the manual: "until all the keys are */
+        render(*e, 0.05);                        /*  released or a new key is pressed") */
         on = 0;
         for (int i = 0; i < 4; i++)
             on += e->oscGate(i) > 0.5f;
-        CHECK(on == 3, "%d after a new key (60, 67 and the ringing 64)", on);
+        CHECK(on == 2, "%d after a new key (60 and 67; the ringing 64 ended)", on);
+        e->noteOff(60);
+        e->noteOff(67);
+        render(*e, 0.1);
+        e->noteOn(62, 0.8f);                     /* (all let go, then one key: it alone, the old ones stay quiet) */
+        render(*e, 0.3);
+        on = 0;
+        for (int i = 0; i < 4; i++)
+            on += e->oscGate(i) > 0.5f;
+        CHECK(on == 1, "%d sound for one new key after a chord", on);
         delete e;
     }
 

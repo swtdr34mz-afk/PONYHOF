@@ -5,6 +5,7 @@ Discord post as they are; `[minor]` / `[major]` on a line for a bigger version s
 post), and leave VERSION alone. After the merge into main the release is made by itself (auto-release.yml).
 
 ## Unreleased
+- PARA: a new key after a chord no longer brings the chord's ringing notes back up with it; with AUTO DAMP off, a new key ends the notes let go that rang on, as on the original
 - PARA with AUTO DAMP: a chord let go rings out whole; before, only its last key rang on (a different one each time)
 
 ## 1.3
