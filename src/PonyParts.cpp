@@ -735,8 +735,12 @@ bool drawPart(Graphics &g, const juce::String &name, Rectangle<float> cap, Colou
     {   /* its shadow, as the knobs': long and soft away from the lamp, dark at its foot */
         Path p; p.addRoundedRectangle(cap, 2.0f);
         const float m = juce::jmin(cap.getWidth(), cap.getHeight());
-        juce::DropShadow(Colour(0x2c000000), (int)juce::jmax(4.0f, m * 0.45f), { (int)(m * 0.18f), (int)(m * 0.28f) }).drawForPath(g, p);
-        juce::DropShadow(Colour(0x60000000), (int)juce::jmax(2.0f, m * 0.14f), { (int)juce::jmax(1.0f, m * 0.06f), (int)juce::jmax(1.0f, m * 0.10f) }).drawForPath(g, p);
+        if (name.startsWith("pad_") || name.startsWith("rkey_"))   /* (keys sunk in the panel: only a faint soft shade) */
+            juce::DropShadow(Colour(0x22000000), (int)juce::jmax(2.0f, m * 0.18f), { 0, (int)juce::jmax(1.0f, m * 0.05f) }).drawForPath(g, p);
+        else {
+            juce::DropShadow(Colour(0x2c000000), (int)juce::jmax(4.0f, m * 0.45f), { (int)(m * 0.18f), (int)(m * 0.28f) }).drawForPath(g, p);
+            juce::DropShadow(Colour(0x60000000), (int)juce::jmax(2.0f, m * 0.14f), { (int)juce::jmax(1.0f, m * 0.06f), (int)juce::jmax(1.0f, m * 0.10f) }).drawForPath(g, p);
+        }
     }
     g.setOpacity(1.0f);
     g.drawImage(s->second, r, RectanglePlacement::stretchToFit);
