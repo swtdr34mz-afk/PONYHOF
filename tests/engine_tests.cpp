@@ -233,6 +233,47 @@ int main()
         delete e;
     }
 
+    std::printf("chorus adds no whistle in the highs, at 44.1 / 48 / 96 kHz\n");
+    {
+        /* (once the bucket clock's held steps and an added hiss made a shrill tone that swept from side to side) */
+        for (double rate : {44100.0, 48000.0, 96000.0})
+            for (int mode = 0; mode < 4; mode++) {
+                Program p = init;
+                p.p[P_CHO_ON] = mode > 0;
+                p.p[P_CHO1] = mode == 1 || mode == 3;
+                p.p[P_CHO2] = mode == 2 || mode == 3;
+                auto *e = new Engine();
+                e->prepare(rate);
+                e->setProgram(p);
+                e->host(false, 0, 120, false);
+                e->noteOn(48, 0.8f);
+                int n = (int)(rate * 2.0), from = (int)rate;
+                std::vector<float> L((size_t)n), R((size_t)n);
+                for (int d = 0; d < n; d += 256)
+                    e->render(L.data() + d, R.data() + d, std::min(256, n - d));
+                double k = std::exp(-2.0 * M_PI * 8000.0 / rate), hs[2][4] = {}, xs[2][4] = {}, en = 0;
+                for (int i = 0; i < n; i++)
+                    for (int c = 0; c < 2; c++) {
+                        double y = c ? R[i] : L[i];
+                        for (int s = 0; s < 4; s++) {
+                            double o = k * (hs[c][s] + y - xs[c][s]);
+                            xs[c][s] = y;
+                            hs[c][s] = o;
+                            y = o;
+                        }
+                        if (i >= from)
+                            en += y * y;
+                    }
+                static double dry;
+                double db = 10.0 * std::log10(en / (n - from) + 1e-30);
+                if (mode == 0)
+                    dry = db;
+                else
+                    CHECK(db < dry + 3.0, "%.0f Hz, chorus %d: highs %.1f dB vs dry %.1f dB", rate, mode, db, dry);
+                delete e;
+            }
+    }
+
     std::printf("emphasis at the top rings by itself (self-oscillation)\n");
     {
         Program p = init;

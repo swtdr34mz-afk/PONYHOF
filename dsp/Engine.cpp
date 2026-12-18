@@ -620,6 +620,9 @@ void Engine::panic()
     hbR = HalfBand();
     choL.clear();
     choR.clear();
+    choIn[0] = choIn[1] = 0.0f;
+    for (auto &o : choOut)
+        o[0] = o[1] = 0.0f;
     hall.clear();
     smOk = false;
     playing = false;
@@ -1255,16 +1258,28 @@ void Engine::voiceChunk()
 
 void Engine::fxChunk()
 {
-    /* CHORUS, the JUNO-106's: one bucket brigade (MN3009) per side, both swept by one triangle LFO, the right side's
-     * inverted; wet and dry mixed equally on each side. I: 0.513 Hz, II: 0.863 Hz, both 1.66 .. 5.35 ms; I+II: a quick
-     * 9.75 Hz shimmer over 3.3 .. 3.7 ms. The BBD's own sound: the anti-alias filter before it and the reconstruction
-     * filter after (about 8 kHz, two poles each), the compander's soft edge, its faint hiss */
+    /* CHORUS, the JUNO-106's: one bucket brigade (MN3009, 256 stages) per side, both swept by one triangle LFO, the
+     * right side's inverted; wet and dry mixed equally on each side. I: 0.513 Hz, II: 0.863 Hz, both 1.66 .. 5.35 ms;
+     * I+II: a quick 9.75 Hz shimmer over 3.3 .. 3.7 ms, both sides the same. The bucket clock runs at 24 .. 77 kHz,
+     * far above the audio, so the chain itself is a clean, smoothly swept delay; its colour comes from the 12 dB
+     * filters before and after it (about 9 kHz) and the soft edge of a driven input. (No hold steps at the host's
+     * rate and no added hiss: at 44.1 kHz those turned into a shrill whistle that swept from side to side.) */
     bool cOn = P[P_CHO_ON] && (P[P_CHO1] || P[P_CHO2]);   /* (neither I nor II pressed: no chorus, as on the Juno) */
     choMix += ((cOn ? 1.0f : 0.0f) - choMix) * 0.05f;
     int cm = P[P_CHO1] && P[P_CHO2] ? 3 : P[P_CHO2] ? 2 : 1;
     float cHz = cm == 1 ? 0.513f : cm == 2 ? 0.863f : 9.75f;
     float cLo = cm == 3 ? 0.0033f : 0.00166f, cHi = cm == 3 ? 0.0037f : 0.00535f;
-    float cK = 1.0f - std::exp(-2.0f * PI * 8000.0f / sr);
+    /* (the 12 dB Butterworth, as a two-pole state-variable filter: g, and the damping 1/Q = sqrt 2) */
+    float cG = std::tan(PI * std::min(9000.0f, 0.45f * sr) / sr), cR2 = 1.41421356f;
+    float cH = 1.0f / (1.0f + cR2 * cG + cG * cG);
+    auto lp12 = [&](float in, float *z) {
+        float hp = (in - (cR2 + cG) * z[0] - z[1]) * cH;
+        float bp = cG * hp + z[0];
+        z[0] = cG * hp + bp;
+        float lp = cG * bp + z[1];
+        z[1] = cG * bp + lp;
+        return lp;
+    };
     float volG = std::pow((float)P[P_VOLUME] / 127.0f, 2.0f) * 1.4f * exV;
     /* the HALL: a vast, slowly moving tank (DECAY 0.8 .. 30 s, TONE its damping), the lows kept out of it */
     hallMix += ((P[P_HALL_ON] ? (float)P[P_HALL_MIX] / 127.0f : 0.0f) - hallMix) * 0.05f;
@@ -1275,34 +1290,19 @@ void Engine::fxChunk()
         float x = outL[s];
         float l = x, r = x;
         if (choMix > 0.001f) {
-            choIn[0] += (x - choIn[0]) * cK;
-            choIn[1] += (choIn[0] - choIn[1]) * cK;
-            choEnv = std::max(std::fabs(x), choEnv * 0.9997f);
-            /* (the BBD's hiss: faint, and as with the compander's breathing it sits under the playing, gone in silence) */
-            float bb = tanhA(choIn[1] * 1.2f) * (1.0f / 1.2f) + rndF(choSeed) * 0.00045f * std::min(1.0f, choEnv * 25.0f);
+            float bb = lp12(x, choIn);
+            bb = tanhA(bb * 1.2f) * (1.0f / 1.2f);
             choL.push(bb);
             choPh += cHz / sr;
             choPh -= std::floor(choPh);
             float tri = choPh < 0.5f ? 4.0f * choPh - 1.0f : 3.0f - 4.0f * choPh;
             float mid = 0.5f * (cLo + cHi), dep = 0.5f * (cHi - cLo);
-            /* I+II is mono: both sides the same tap; I and II: the right side's sweep inverted */
             float dL = mid + dep * tri, dR = cm == 3 ? dL : mid - dep * tri;
             float w[2] = {choL.read(dL * sr), choL.read(dR * sr)};
-            for (int k = 0; k < 2; k++) {
-                /* the bucket brigade's clock: 256 stages, f = 256 / (2 * delay); below the host's rate it holds its
-                   samples (the grit of a long delay), the filter after it smooths the steps */
-                float dly = k == 0 ? dL : dR;
-                choClk[k] += (256.0f / (2.0f * dly)) / sr;
-                if (choClk[k] >= 1.0f) {
-                    choClk[k] -= std::floor(choClk[k]);
-                    choHold[k] = w[k];
-                }
-                w[k] = choHold[k];
-                choOut[k][0] += (w[k] - choOut[k][0]) * cK;
-                choOut[k][1] += (choOut[k][0] - choOut[k][1]) * cK;
-            }
-            l = x + choMix * (choOut[0][1] - 0.0f);
-            r = x + choMix * (choOut[1][1] - 0.0f);
+            for (int k = 0; k < 2; k++)
+                w[k] = lp12(w[k], choOut[k]);
+            l = x + choMix * w[0];
+            r = x + choMix * w[1];
             l *= 1.0f - 0.29f * choMix;
             r *= 1.0f - 0.29f * choMix;
         }
