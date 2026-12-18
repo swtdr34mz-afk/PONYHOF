@@ -307,7 +307,9 @@ void Engine::start(int id, int note, float vel)
     /* UNISON and POLY: one envelope for all, struck again by each new key */
     if (gateOn && P[P_MODE] != MD_MONO)
         stF = stA = 1;
+    keyNew = true;                               /* (for the sharing out: a key just struck) */
     assign();
+    keyNew = false;
 }
 
 void Engine::stop(int id)
@@ -388,6 +390,8 @@ void Engine::assign()
             }
         }
         o.gt = 1.0f;
+        o.dampT = -1.0f;
+        o.fromKey = a.id < K_ARP;
     };
     int mode = P[P_MODE];
     if (P[P_SPLIT_ON] && nAct > 0) {   /* (no key down: the release below, as without the split) */
@@ -525,8 +529,22 @@ void Engine::assign()
         /* a keyed oscillator without a note while others play: AUTO DAMP silences it, else it rings on */
         for (int j = 0; j < nk; j++) {
             Osc &o = O[ks[j]];
-            if (o.id < 0)
-                o.gt = P[P_AUTODAMP] ? 0.0f : o.gt;
+            if (o.id < 0 && o.gt > 0.0f && (!gateOn || (keyNew && !P[P_AUTODAMP]))) {
+                /* a new key ends what still rings: after all keys were let go, those in the release (or the
+                   contour, struck again, would raise them with it), and with AUTO DAMP off, the notes let go that
+                   rang on (the manual: "until all the keys are released or a new key is pressed") */
+                o.gt = 0.0f;
+                o.dampT = -1.0f;
+            } else if (o.id < 0 && P[P_AUTODAMP] && o.gt > 0.0f && o.dampT < 0.0f) {
+                /* (a key let go: silenced after a breath, 80 ms, not at once. A chord is never let go of in one
+                   instant; its keys come up a few ms apart, and damped one by one only the last would ring out.
+                   Let go within the breath, they all go into the release together. The arp's steps: at once) */
+                o.dampT = o.fromKey ? 0.080f : 0.0f;
+                if (o.dampT <= 0.0f) {
+                    o.gt = 0.0f;
+                    o.dampT = -1.0f;
+                }
+            }
         }
         keyNote = act[nAct - 1].note;
         if (!gateOn) {                           /* the first key: the contours start */
@@ -540,8 +558,10 @@ void Engine::assign()
                 lfoPh = 0.25f;                   /* (the triangle from its middle, rising) */
         }
     } else {
-        for (int j = 0; j < nk; j++)
-            O[ks[j]].id = -1;                    /* (all of them go on into the release) */
+        for (int j = 0; j < nk; j++) {
+            O[ks[j]].id = -1;                    /* (all of them go on into the release, the ones about to be damped too) */
+            O[ks[j]].dampT = -1.0f;
+        }
         gateOn = false;
         stF = stA = 0;
     }
@@ -1045,6 +1065,12 @@ void Engine::voiceChunk()
 {
     clockChunk();
     const float dt = (float)CH / sr;
+    for (auto &o : O)                            /* (AUTO DAMP's breath: the keys let go, silenced now if still free) */
+        if (o.dampT >= 0.0f && (o.dampT -= dt) < 0.0f) {
+            o.dampT = -1.0f;
+            if (o.id < 0 && gateOn)
+                o.gt = 0.0f;
+        }
 
     if (P[P_VCM] != vcmAmt) {
         vcmAmt = P[P_VCM];

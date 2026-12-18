@@ -124,6 +124,8 @@ private:
         uint32_t age = 0;
         float drift = 0.0f, driftT = 0.0f;
         bool reset = false;                      /* (the gate restarts it: at the next sample) */
+        float dampT = -1.0f;                     /* AUTO DAMP: seconds until it is silenced (-1: not pending) */
+        bool fromKey = false;                    /* (its last note came from a key, not the arp or the sequencer) */
     };
     struct Act {                                 /* a note sounding: who (a key, the arp, the sequencer), which, how hard */
         int id, note, ch;
@@ -226,7 +228,7 @@ private:
     bool isVoice = false;
     float mxHp = 0.0f, mxCouple = 0.0005f;   /* (the mixer's coupling) */
     float cutSm = 0.0f, kSm = 0.0f;
-    bool smCut = false, smKnob = false;
+    bool smCut = false, smKnob = false, keyNew = false;
     float knCut = 0.0f, knEm = 0.0f;              /* (the CUTOFF and EMPHASIS knobs, glided) */
     float warm = 0.0f, warmDet[NOSC] = {}, warmT = 0.0f;   /* (the warm-up: 1 just switched on .. 0 in tune) */
     int voiceIdx = 0, polyN = 0;
