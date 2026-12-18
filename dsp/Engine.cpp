@@ -486,16 +486,20 @@ void Engine::assign()
                 }
                 int best = -1;
                 uint32_t ba = 0xFFFFFFFFu;
-                for (int j = 0; j < nk; j++) {   /* a free one, the longest free (the one that played this note first) */
-                    Osc &o = O[ks[j]];
-                    if (o.id >= 0)
+                int bestJ = -1;
+                for (int j = 0; j < nk; j++) {   /* a free one, the next in turn: the Poly D goes round its oscillators */
+                    Osc &o = O[ks[j]];           /* (a single line, from the keys, the arp or the sequencer, steps */
+                    if (o.id >= 0)               /*  through 1, 2, 3, 4: its "wave sequencing") */
                         continue;
-                    uint32_t a = (uint32_t)j;      /* (the manual: one note osc 1, two notes 1 and 2 ...) */
+                    uint32_t a = (uint32_t)((j - rrNext + nk) % nk);
                     if (a < ba) {
                         ba = a;
                         best = ks[j];
+                        bestJ = j;
                     }
                 }
+                if (bestJ >= 0)
+                    rrNext = (bestJ + 1) % nk;
                 if (best < 0)
                     for (int j = 0; j < nk; j++) {
                         Osc &o = O[ks[j]];
