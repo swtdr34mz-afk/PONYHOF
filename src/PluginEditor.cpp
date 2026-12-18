@@ -1318,7 +1318,7 @@ void Panel::build()
         b->style = 3;
         b->fw = 19.0f;
         b->fh = 19.0f;
-        place(b, CA + 24.0f * (float)(i - 1), R[1] - 2.0f, 23.0f, 30.0f);
+        place(b, CA + 24.0f * (float)(i - 1), R[1], 23.0f, 30.0f);
     }
     rocker(CB, R[1], P_AUTODAMP, GREEN);
     knob(CA, R[2], P_GLIDE);
@@ -1372,7 +1372,7 @@ void Panel::build()
     knob(DK[0], R[0], P_DIST);
     knob(DK[1], R[0], P_DIST_TONE);
     knob(DK[2], R[0], P_DIST_LEVEL);
-    rocker(DON, R[0] + 6.0f, P_DIST_ON, ORANGE);
+    rocker(DON, R[0], P_DIST_ON, ORANGE);
     for (int i = 0; i < 2; i++) {
         int p = i ? P_CHO2 : P_CHO1;
         auto *b = add<Btn>([this, p] { proc.setValue(p, proc.value(p) ? 0 : 1); touch(p); }, [this, p] { return proc.value(p) != 0; });
@@ -1387,7 +1387,7 @@ void Panel::build()
     knob(DK[0], R[2] + 8.0f, P_HALL_DECAY, KD * 0.86f);
     knob(DK[1], R[2] + 8.0f, P_HALL_TONE, KD * 0.86f);
     knob(DK[2], R[2] + 8.0f, P_HALL_MIX, KD * 0.86f);
-    rocker(DON, R[2] + 10.0f, P_HALL_ON, ORANGE);
+    rocker(DON, R[2] + 6.0f, P_HALL_ON, ORANGE);
 
     /* ---- the SEQUENCER: HOLD/REST, RESET/ACCENT, ARP, PATTERN; PROGRAM, PAGE, PLAY/STOP, REC; BACK, TIE; the pads */
     {
@@ -1613,13 +1613,13 @@ void Panel::paintBackgroundRaw(juce::Graphics &g, float sc)
     small(CA, R[0] - 56.0f, "TUNE", 9.5f);
     scale(CA, R[0], KD * 1.3f, {"-2.5", "", "", "", "0", "", "", "", "2.5"});
     two(CB, R[0] - 30.0f, "OSCILLATOR", "MODULATION", 8.0f);
-    small(CB + 18.0f, R[0] + 26.0f, "ON", 7.0f);
+    small(CB, R[0] + 27.0f, "ON", 7.0f);
     small(CA, R[1] - 26.0f, "MODE", 9.0f);
-    small(CA - 24.0f, R[1] + 24.0f, "MONO", 6.5f);
-    small(CA, R[1] + 24.0f, "UNI", 6.5f);
-    small(CA + 24.0f, R[1] + 24.0f, "PARA", 6.5f);
+    small(CA - 24.0f, R[1] + 21.0f, "MONO", 6.5f);
+    small(CA, R[1] + 21.0f, "UNI", 6.5f);
+    small(CA + 24.0f, R[1] + 21.0f, "PARA", 6.5f);
     small(CB, R[1] - 26.0f, "AUTO DAMP", 9.0f);
-    small(CB + 18.0f, R[1] + 24.0f, "ON", 7.0f);
+    small(CB, R[1] + 21.0f, "ON", 7.0f);
     small(CA, R[2] - 46.0f, "GLIDE", 9.5f);
     scale(CA, R[2], KD, TEN);
     small(CB, R[2] - 46.0f, "MODULATION MIX", 8.5f);
@@ -1668,7 +1668,7 @@ void Panel::paintBackgroundRaw(juce::Graphics &g, float sc)
         small(ORG, R[0] - 54.0f, "RANGE", 9.0f);
         small(OWV, R[0] - 54.0f, "WAVEFORM", 9.0f);
         two(O4C, R[3] - 50.0f, "OSC 4", "CONTROL", 7.0f);
-        small(O4C, R[3] + 34.0f, "ON", 7.0f);
+        small(O4C, R[3] + 19.0f, "ON", 7.0f);
         secName(S1, S2, NAMEY, "OSCILLATOR BANK");
     }
 
@@ -1679,11 +1679,11 @@ void Panel::paintBackgroundRaw(juce::Graphics &g, float sc)
         for (int i = 0; i < 4; i++) {
             small(MV, R[i] - 44.0f, "VOLUME", 9.0f);
             scale(MV, R[i], KD, TEN);
-            small(MR + 38.0f, R[i] + 6.0f, "ON", 6.5f);
+            small(MR + 27.0f, R[i] - 4.0f, "ON", 6.5f);
             hline(MV + 42.0f, MR - 29.0f, R[i] - 4.0f);
         }
-        small(MR + 38.0f, MEXT + 10.0f, "ON", 6.5f);
-        small(MR + 38.0f, MNOI + 10.0f, "ON", 6.5f);
+        small(MR + 27.0f, MEXT, "ON", 6.5f);
+        small(MR + 27.0f, MNOI, "ON", 6.5f);
         hline(MR + 50.0f, MK - 42.0f, MEXT);
         hline(MR + 50.0f, MK - 42.0f, MNOI);
         two(MK, MEXT - 48.0f, "FEEDBACK", "VOLUME", 8.5f);
@@ -1706,7 +1706,7 @@ void Panel::paintBackgroundRaw(juce::Graphics &g, float sc)
         two(FS, FSW[3] - 26.0f, "KEYBOARD", "CONTROL 2", 6.0f);
         small(FS, FSW[4] - 22.0f, "DECAY", 7.0f);
         for (int k = 1; k < 5; k++)
-            small(FS + 21.0f, FSW[k] + 21.0f, "ON", 6.5f);
+            small(FS, FSW[k] + 21.0f, "ON", 6.5f);
         two(FK[0], R[0] - 51.0f, "CUTOFF", "FREQUENCY", 8.0f);
         small(FK[1], R[0] - 44.0f, "EMPHASIS", 8.0f);
         two(FK[2], R[0] - 51.0f, "AMOUNT", "OF CONTOUR", 8.0f);
@@ -1732,12 +1732,12 @@ void Panel::paintBackgroundRaw(juce::Graphics &g, float sc)
             small(DK[k], R[0] - 44.0f, dn[k], 9.0f);
             scale(DK[k], R[0], KD, TEN);
         }
-        small(DON + 18.0f, R[0] + 30.0f, "ON", 7.0f);
+        small(DON, R[0] + 21.0f, "ON", 7.0f);
         small((S4 + S5) * 0.5f, R[0] + 50.0f, "DISTORTION", 11.0f);
         hline(S4, S5, R[0] + 62.0f);
         small(CHO[0], R[1] + 40.0f, "I", 10.0f);
         small(CHO[1], R[1] + 40.0f, "II", 10.0f);
-        small(DON + 18.0f, R[1] + 30.0f, "ON", 7.0f);
+        small(DON, R[1] + 27.0f, "ON", 7.0f);
         small((S4 + S5) * 0.5f, R[1] + 52.0f, "CHORUS", 11.0f);
         hline(S4, S5, R[1] + 64.0f);
         const char *hn[3] = {"DECAY", "TONE", "MIX"};
@@ -1745,7 +1745,7 @@ void Panel::paintBackgroundRaw(juce::Graphics &g, float sc)
             small(DK[k], R[2] - 29.0f, hn[k], 8.0f);
             scale(DK[k], R[2] + 8.0f, KD * 0.86f, {}, true);
         }
-        small(DON + 18.0f, R[2] + 34.0f, "ON", 7.0f);
+        small(DON, R[2] + 27.0f, "ON", 7.0f);
         small((S4 + S5) * 0.5f, SEQ_T - 11.0f, "HALL", 11.0f);
     }
 
@@ -1837,11 +1837,11 @@ void Panel::paintBackgroundRaw(juce::Graphics &g, float sc)
         vline(266.0f, FACE_B + 16.0f, BY + 64.0f);
         vline(SPX - 64.0f, FACE_B + 16.0f, BY + 64.0f);
         sideTitle(SPX - 46.0f, "LOW SPLIT");
-        small(SPX + 18.0f, BY - 4.0f, "ON", 6.5f);
+        small(SPX, BY - 12.0f, "ON", 6.5f);
         small(SPX + 84.0f, BY - 29.0f, "SPLIT", 6.5f);
         scale(SPX + 84.0f, BY + 5.0f, KD * 0.70f, {"C1", "", "", "", "", "", "C7"});
-        small(SPX, BY + 10.0f, "GLIDE", 6.5f);
-        small(SPX + 18.0f, BY + 58.0f, "ON", 6.5f);
+        small(SPX, BY + 22.0f, "GLIDE", 6.5f);
+        small(SPX, BY + 50.0f, "ON", 6.5f);
         auto o = Rectangle<float>(OLX, OLY, OLW, OLH).expanded(5.0f);
         g.setColour(Colour(0xff0e0f11));
         g.fillRoundedRectangle(o, 4.0f);
