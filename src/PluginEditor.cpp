@@ -1271,15 +1271,35 @@ void Panel::build()
         place(b, x, y, BW * 2.0f, BH * 2.6f);
         return b;
     };
-    auto rocker = [&](float x, float y, int p, juce::Colour c, int n = 2, bool vert = false, bool slider = false) {
-        auto *r = add<Rocker>(*this, p, c, n, vert, slider);
-        float w = vert ? 26.0f : (n == 3 ? 66.0f : 50.0f), h = vert ? (n == 3 ? 60.0f : 46.0f) : 26.0f;
-        if (slider) {
-            w = vert ? 18.0f : 40.0f;
-            h = vert ? 40.0f : 18.0f;
+    /* every switch an ON/OFF key in the sequencer's style: lit is on (the coloured rockers were hard to read and to
+       click). A two-way choice (OSC 4 / FILTER EG, NOISE / LFO) is two small keys side by side, one of them lit. */
+    auto onKey = [&](float x, float y, int p, float side, bool flat = false) {
+        auto *b = add<Btn>([this, p] { proc.setValue(p, proc.value(p) ? 0 : 1); touch(p); }, [this, p] { return proc.value(p) != 0; });
+        b->param = [this, p] { return proc.param(p); };
+        if (flat) {   /* (little room: the small flat key) */
+            b->style = 2;
+            b->fw = 40.0f;
+            b->fh = 15.0f;
+            place(b, x, y, 44.0f, 24.0f);
+        } else {
+            b->style = 3;
+            b->fw = b->fh = side;
+            place(b, x, y, side + 6.0f, side + 8.0f);
         }
-        place(r, x, y, w + 8.0f, h + 8.0f);
-        return r;
+        return b;
+    };
+    auto rocker = [&](float x, float y, int p, juce::Colour, int = 2, bool = false, bool slider = false) {
+        if (slider) {
+            for (int k = 0; k < 2; k++) {
+                auto *b = add<Btn>([this, p, k] { proc.setValue(p, k); touch(p); }, [this, p, k] { return proc.value(p) == k; });
+                b->param = [this, p] { return proc.param(p); };
+                b->style = 3;
+                b->fw = b->fh = 19.0f;
+                place(b, x + (k ? 17.0f : -17.0f), y, 25.0f, 27.0f);
+            }
+            return;
+        }
+        onKey(x, y, p, 26.0f);
     };
     const juce::Colour ORANGE(0xfff36a2c), TURQ(0xff7fd0cf), GREEN(0xff7cc13a), WHITE(0xffeeeeea);
 
@@ -1457,9 +1477,9 @@ void Panel::build()
             knob(x0, BY + 30.0f, l ? P_LFO2_SHAPE : P_LFO_SHAPE, LK)->stepped = true;
             knob(x0 + LFD, BY + 30.0f, l ? P_LFO2_DEST : P_LFO_DEST, LK)->stepped = true;
         }
-        rocker(SPX, BY - 26.0f, P_SPLIT_ON, ORANGE);
+        onKey(SPX, BY - 26.0f, P_SPLIT_ON, 0, true);
         knob(SPX + 84.0f, BY + 5.0f, P_SPLIT_NOTE, KD * 0.70f);
-        rocker(SPX, BY + 36.0f, P_GLIDE_ON, WHITE);
+        onKey(SPX, BY + 36.0f, P_GLIDE_ON, 0, true);
     }
 
     /* ---- the programs: the display, SELECT and VALUE, WRITE, GLOBALS, PREV, NEXT; TEMPO; STUDIO, PHONE */
@@ -1776,7 +1796,7 @@ void Panel::paintBackgroundRaw(juce::Graphics &g, float sc)
     pony::jack(g, {OUTX, R[2] + 6.0f}, 19.0f);
     pony::led(g, C(OUTX, R[3] - 30.0f, 16.0f, 16.0f), Colour(0xffffb020), 1.0f);   /* (POWER stays amber) */
     small(OUTX, R[3] - 16.0f, "POWER", 7.0f);
-    pony::slide(g, C(OUTX, R[3] + 14.0f, 18.0f, 30.0f), 2, 0, true);
+    pony::redKey(g, C(OUTX, R[3] + 14.0f, 26.0f, 26.0f), true, false, true, 7);   /* (POWER: always on) */
     secName(S5, S6, NAMEY, "OUTPUT", 21.0f);
 
     /* the strip: the left-hand panel's legends, ours, the nameplate, the maker's tag */
