@@ -5,6 +5,8 @@ Discord post as they are; `[minor]` / `[major]` on a line for a bigger version s
 post), and leave VERSION alone. After the merge into main the release is made by itself (auto-release.yml).
 
 ## Unreleased
+
+## 1.3
 - CUTOFF and EMPHASIS glide smoothly when turned or automated, no more stepping
 - PARA: striking the same key again while it still rings stays on its oscillator, no more click on quick repeats
 - POLY 4 / 8: a gentle compressor on the voice sum, so full chords no longer pile up into the limiter and single notes come out louder
