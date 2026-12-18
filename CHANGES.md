@@ -1,6 +1,7 @@
 # PONYHOF – changes
 
-The newest first. Pull requests put their notes under "## Unreleased"- Every switch is now an ON/OFF key in the sequencer's style (lit is on); OSC 4 / FILTER EG and NOISE / LFO as two small keys; NOISE: lit is PINK
+The newest first. Pull requests put their notes under "## Unreleased"- The keys light in their section's colour: orange in the mixer, effects and LOW SPLIT, green for MODE and AUTO DAMP, white for DECAY and GLIDE, red POWER
+- Every switch is now an ON/OFF key in the sequencer's style (lit is on); OSC 4 / FILTER EG and NOISE / LFO as two small keys; NOISE: lit is PINK
 - MODE: three small keys MONO / UNI / PARA (PARA: the original's paraphony); POLY 4 / POLY 8 from a right click on the display
 , each point on one line (the notes go into the
 Discord post as they are; `[minor]` / `[major]` on a line for a bigger version step, `<!-- no-announce -->` for no

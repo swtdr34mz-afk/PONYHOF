@@ -81,7 +81,7 @@ void knobLine(Graphics &g, Rectangle<float> cap, float ang)
     g.drawLine(Line<float>(a, b), juce::jmax(1.3f, R * 0.07f));
 }
 
-bool drawPart(Graphics &g, const juce::String &name, Rectangle<float> cap);
+bool drawPart(Graphics &g, const juce::String &name, Rectangle<float> cap, Colour tint = Colour());
 void rocker(Graphics &g, Rectangle<float> r, Colour c, int n, int pos, bool vertical, int seed, bool over)
 {
     {
@@ -229,16 +229,17 @@ void led(Graphics &g, Rectangle<float> r, Colour c, float level, bool ring)
     g.fillEllipse(Rectangle<float>(L * 0.20f, L * 0.13f).withCentre({ctr.x - L * 0.19f, ctr.y - L * 0.21f}));
 }
 
-void redKey(Graphics &g, Rectangle<float> r, bool lit, bool down, bool pad, int seed)
+void redKey(Graphics &g, Rectangle<float> r, bool lit, bool down, bool pad, int seed, Colour glow)
 {
+    const Colour spill = glow.isTransparent() ? Colour(0xff30d8ff) : glow;
     if (lit) {   /* its light spills onto the panel round it (inside the key's own bounds) */
         auto c = r.getCentre();
         float rad = juce::jmax(r.getWidth(), r.getHeight()) * 0.85f;
-        ColourGradient gl(Colour(0x5530d8ff), c.x, c.y, Colour(0x0030d8ff), c.x + rad, c.y, true);
+        ColourGradient gl(spill.withAlpha(0.33f), c.x, c.y, spill.withAlpha(0.0f), c.x + rad, c.y, true);
         g.setGradientFill(gl);
         g.fillEllipse(Rectangle<float>(rad * 2.0f, rad * 2.0f).withCentre(c));
     }
-    if (drawPart(g, juce::String(pad ? "pad_" : "rkey_") + (lit ? "1_" : "0_") + juce::String((seed * 7 + 3) % 6), down ? r.translated(0.0f, 0.7f) : r)) {
+    if (drawPart(g, juce::String(pad ? "pad_" : "rkey_") + (lit ? "1_" : "0_") + juce::String((seed * 7 + 3) % 6), down ? r.translated(0.0f, 0.7f) : r, lit ? glow : Colour())) {
         juce::ignoreUnused(seed);
         return;
     }
@@ -678,15 +679,42 @@ void releaseParts()
     delete partSrc; partSrc = nullptr;
     delete partScaled; partScaled = nullptr;
 }
-bool drawPart(Graphics &g, const juce::String &name, Rectangle<float> cap)
+/* a lit key in another colour: the sprite's colour (its chroma) swapped for the tint, its grey and its brightness kept */
+static Image tinted(const Image &src, Colour tint)
+{
+    Image im = src.convertedToFormat(Image::ARGB).createCopy();
+    im = Image(Image::ARGB, src.getWidth(), src.getHeight(), true, juce::SoftwareImageType());
+    {
+        Graphics gg(im);
+        gg.drawImageAt(src, 0, 0);
+    }
+    const float tr = tint.getFloatRed(), tg = tint.getFloatGreen(), tb = tint.getFloatBlue();
+    const float tm = juce::jmax(tr, tg, tb, 0.001f);
+    Image::BitmapData bd(im, Image::BitmapData::readWrite);
+    for (int y = 0; y < im.getHeight(); y++)
+        for (int x = 0; x < im.getWidth(); x++) {
+            Colour c = bd.getPixelColour(x, y);
+            float r = c.getFloatRed(), gr = c.getFloatGreen(), b = c.getFloatBlue();
+            float mn = juce::jmin(r, gr, b), ch = juce::jmax(r, gr, b) - mn;
+            ch *= 1.35f;   /* (a touch more saturated: the cyan reads brighter than orange or red would) */
+            mn *= 0.80f;
+            bd.setPixelColour(x, y, Colour::fromFloatRGBA(juce::jmin(1.0f, mn + ch * tr / tm), juce::jmin(1.0f, mn + ch * tg / tm), juce::jmin(1.0f, mn + ch * tb / tm), c.getFloatAlpha()));
+        }
+    return im;
+}
+
+bool drawPart(Graphics &g, const juce::String &name, Rectangle<float> cap, Colour tint)
 {
     if (partSrc == nullptr) { partSrc = new std::map<juce::String, juce::Image>(); partScaled = new std::map<juce::String, juce::Image>(); }
-    auto it = partSrc->find(name);
+    const juce::String full = tint.isTransparent() ? name : name + "#" + tint.toDisplayString(false);
+    auto it = partSrc->find(full);
     if (it == partSrc->end()) {
         int sz = 0;
         const char *d = BinaryData::getNamedResource((name + "_png").toRawUTF8(), sz);
         Image im = d ? juce::ImageFileFormat::loadFrom(d, (size_t)sz) : Image();
-        it = partSrc->emplace(name, im).first;
+        if (im.isValid() && !tint.isTransparent())
+            im = tinted(im, tint);
+        it = partSrc->emplace(full, im).first;
     }
     if (it->second.isNull())
         return false;
@@ -695,7 +723,7 @@ bool drawPart(Graphics &g, const juce::String &name, Rectangle<float> cap)
     const int pw = juce::jmax(6, (int)std::lround(r.getWidth() * sc / 4.0f) * 4), ph = juce::jmax(6, (int)std::lround(r.getHeight() * sc / 4.0f) * 4);
     if (partScaled->size() > 160)                /* (capped, as the knobs') */
         partScaled->clear();
-    const juce::String key = name + "@" + juce::String(pw) + "x" + juce::String(ph);
+    const juce::String key = full + "@" + juce::String(pw) + "x" + juce::String(ph);
     auto s = partScaled->find(key);
     if (s == partScaled->end()) {
         Image step = it->second;

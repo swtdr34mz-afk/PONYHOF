@@ -245,6 +245,7 @@ public:
     float fw = BW, fh = BH;                                /* its key's size (PROGRAM SELECT's are small and square) */
     bool key = false;                                     /* a program key (0-9): PROBLEM 6's stepped key with its LED */
     int style = 0;                                        /* 0 a black key, 1 the chorus's yellow, 2 a red key, 3 a red pad */
+    juce::Colour glow;                                    /* (lit: its colour; none: the panel's cyan) */
     juce::Rectangle<float> cap() const { return getLocalBounds().toFloat().withSizeKeepingCentre(fw, fh); }
     void paint(juce::Graphics &g) override
     {
@@ -260,7 +261,7 @@ public:
             return;
         }
         if (style >= 2) {
-            pony::redKey(g, cap(), lit, down, style == 3, getX() * 3 + getY());
+            pony::redKey(g, cap(), lit, down, style == 3, getX() * 3 + getY(), glow);
             return;
         }
         p6p::drawButtonLight(g, cap(), lit, down || ps.sunk, isMouseOver());   /* (its body is in the panel's picture) */
@@ -1211,7 +1212,7 @@ constexpr float CHEEK = 40.0f;
 constexpr float FACE_B = 500;                    /* the face's bottom */
 constexpr float R[4] = {82, 186, 290, 392};      /* the four rows */
 constexpr float NAMEY = 470;                     /* the sections' names */
-constexpr float S0 = 40, S1 = 230, S2 = 590, S3 = 930, S4 = 1244, S5 = 1588, S6 = 1680;   /* the sections' borders */
+constexpr float S0 = 40, S1 = 230, S2 = 590, S3 = 930, S4 = 1264, S5 = 1588, S6 = 1680;   /* the sections' borders */
 /* CONTROLLERS */
 constexpr float CA = 92, CB = 182;
 /* OSCILLATOR BANK: OSC 4 CONTROL, RANGE, FREQUENCY, WAVEFORM */
@@ -1225,9 +1226,9 @@ constexpr float FK[3] = {1046, 1126, 1204};
 constexpr float FSW[5] = {54, 118, 182, 246, 310};
 constexpr float SEQ_T = 352;                     /* the sequencer's top line */
 /* DISTORTION, CHORUS, HALL */
-constexpr float DK[3] = {1294, 1380, 1466};
-constexpr float DON = 1542;
-constexpr float CHO[2] = {1346, 1442};
+constexpr float DK[3] = {1306, 1392, 1478};
+constexpr float DON = 1550;
+constexpr float CHO[2] = {1360, 1452};
 /* the sequencer: its keys, the page LEDs, BACK / TIE, the pads */
 constexpr float SQB[4] = {972, 1018, 1064, 1110};
 constexpr float SQBY[2] = {392, 430};
@@ -1273,9 +1274,10 @@ void Panel::build()
     };
     /* every switch an ON/OFF key in the sequencer's style: lit is on (the coloured rockers were hard to read and to
        click). A two-way choice (OSC 4 / FILTER EG, NOISE / LFO) is two small keys side by side, one of them lit. */
-    auto onKey = [&](float x, float y, int p, float side, bool flat = false) {
+    auto onKey = [&](float x, float y, int p, float side, bool flat = false, juce::Colour glow = juce::Colour()) {
         auto *b = add<Btn>([this, p] { proc.setValue(p, proc.value(p) ? 0 : 1); touch(p); }, [this, p] { return proc.value(p) != 0; });
         b->param = [this, p] { return proc.param(p); };
+        b->glow = glow;
         if (flat) {   /* (little room: the small flat key) */
             b->style = 2;
             b->fw = 40.0f;
@@ -1288,7 +1290,10 @@ void Panel::build()
         }
         return b;
     };
-    auto rocker = [&](float x, float y, int p, juce::Colour, int = 2, bool = false, bool slider = false) {
+    /* lit in the colours of the old rockers: the mixer's and the effects' orange, MODE's and AUTO DAMP's green, white */
+    const juce::Colour LIT_OR(0xffff6a1c), LIT_GR(0xff8ee03a), LIT_WH(0xfff2f2ee);
+    auto litOf = [&](juce::Colour c) { return c == juce::Colour(0xfff36a2c) ? LIT_OR : c == juce::Colour(0xff7cc13a) ? LIT_GR : c == juce::Colour(0xffeeeeea) ? LIT_WH : juce::Colour(); };
+    auto rocker = [&](float x, float y, int p, juce::Colour col, int = 2, bool = false, bool slider = false) {
         if (slider) {
             for (int k = 0; k < 2; k++) {
                 auto *b = add<Btn>([this, p, k] { proc.setValue(p, k); touch(p); }, [this, p, k] { return proc.value(p) == k; });
@@ -1299,7 +1304,7 @@ void Panel::build()
             }
             return;
         }
-        onKey(x, y, p, 26.0f);
+        onKey(x, y, p, 26.0f, false, litOf(col));
     };
     const juce::Colour ORANGE(0xfff36a2c), TURQ(0xff7fd0cf), GREEN(0xff7cc13a), WHITE(0xffeeeeea);
 
@@ -1315,6 +1320,7 @@ void Panel::build()
         },
                            [this, i] { return proc.value(P_MODE) == i && (i != MD_POLY || proc.value(P_VOICES) == VC_PARA4); });
         b->param = [this] { return proc.param(P_MODE); };
+        b->glow = juce::Colour(0xff8ee03a);
         b->style = 3;
         b->fw = 19.0f;
         b->fh = 19.0f;
@@ -1477,9 +1483,9 @@ void Panel::build()
             knob(x0, BY + 30.0f, l ? P_LFO2_SHAPE : P_LFO_SHAPE, LK)->stepped = true;
             knob(x0 + LFD, BY + 30.0f, l ? P_LFO2_DEST : P_LFO_DEST, LK)->stepped = true;
         }
-        onKey(SPX, BY - 26.0f, P_SPLIT_ON, 0, true);
+        onKey(SPX, BY - 26.0f, P_SPLIT_ON, 0, true, juce::Colour(0xffff6a1c));
         knob(SPX + 84.0f, BY + 5.0f, P_SPLIT_NOTE, KD * 0.70f);
-        onKey(SPX, BY + 36.0f, P_GLIDE_ON, 0, true);
+        onKey(SPX, BY + 36.0f, P_GLIDE_ON, 0, true, juce::Colour(0xfff2f2ee));
     }
 
     /* ---- the programs: the display, SELECT and VALUE, WRITE, GLOBALS, PREV, NEXT; TEMPO; STUDIO, PHONE */
@@ -1796,7 +1802,7 @@ void Panel::paintBackgroundRaw(juce::Graphics &g, float sc)
     pony::jack(g, {OUTX, R[2] + 6.0f}, 19.0f);
     pony::led(g, C(OUTX, R[3] - 30.0f, 16.0f, 16.0f), Colour(0xffffb020), 1.0f);   /* (POWER stays amber) */
     small(OUTX, R[3] - 16.0f, "POWER", 7.0f);
-    pony::redKey(g, C(OUTX, R[3] + 14.0f, 26.0f, 26.0f), true, false, true, 7);   /* (POWER: always on) */
+    pony::redKey(g, C(OUTX, R[3] + 14.0f, 26.0f, 26.0f), true, false, true, 7, Colour(0xffff1a0e));   /* (Knight Rider red) */   /* (POWER: always on) */
     secName(S5, S6, NAMEY, "OUTPUT", 21.0f);
 
     /* the strip: the left-hand panel's legends, ours, the nameplate, the maker's tag */

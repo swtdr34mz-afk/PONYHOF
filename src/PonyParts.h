@@ -21,7 +21,7 @@ void slide(juce::Graphics &, juce::Rectangle<float> r, int n, int pos, bool vert
 /* the chorus key: a square yellow cap */
 void yellowKey(juce::Graphics &, juce::Rectangle<float> r, bool down, int seed);
 /* a red key (small: the function keys; pad: the steps), lit: glowing from inside */
-void redKey(juce::Graphics &, juce::Rectangle<float> r, bool lit, bool down, bool pad, int seed);
+void redKey(juce::Graphics &, juce::Rectangle<float> r, bool lit, bool down, bool pad, int seed, juce::Colour glow = juce::Colour());
 /* an LED: its colour, its level (0..1), its glow inside r */
 void led(juce::Graphics &, juce::Rectangle<float> r, juce::Colour c, float level, bool ring = false);
 /* a wheel in its slot: pos 0..1 (0.5 the middle), lit from below */
