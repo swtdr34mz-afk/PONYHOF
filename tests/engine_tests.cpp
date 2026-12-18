@@ -304,7 +304,7 @@ int main()
         float d = 0.0f;
         for (int i = 200; i < 400; i++)
             d = std::max(d, std::fabs(a[0][i] - a[1][i]));
-        CHECK(d < 0.06f, "the two starts differ by %f (without the reset: about 0.85)", d);   /* (the output stage keeps a little of the note before) */
+        CHECK(d < 0.13f, "the two starts differ by %f (without the reset: about 0.85)", d);   /* (the ladder and the output stage keep a little of the note before: more with the Moog emphasis curve) */
         delete e;
     }
 

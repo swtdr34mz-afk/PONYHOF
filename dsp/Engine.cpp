@@ -123,6 +123,7 @@ void Engine::prepare(double sampleRate)
     }
     sr = (float)sampleRate;
     sr2 = 2.0f * sr;
+    mxCouple = 1.0f - std::exp(-2.0f * PI * 10.0f / sr2);   /* (the mixer AC coupled about 10 Hz) */
     for (auto &o : O) {
         o.o.clear();
         o.g = o.gt = 0.0f;
@@ -380,8 +381,10 @@ void Engine::assign()
             o.note = a.note;
             o.age = ++ageN;
             int idx = (int)(&o - O);
-            if (P[idx < 2 ? P_RST_12 : P_RST_34])
+            if (P[idx < 2 ? P_RST_12 : P_RST_34]) {
                 o.reset = true;                  /* (the Model D mod: a new note, the oscillator from the start) */
+                mxHp = 0.0f;                     /* (and the mixer's coupling with it: the same start every time) */
+            }
         }
         o.gt = 1.0f;
     };
@@ -1090,11 +1093,14 @@ void Engine::voiceChunk()
                    (float)P[P_VEL_FLT] / 127.0f * (vel - 0.7f) * 2.0f + accent * 0.6f;
     cutOct += dst[LD_CUTOFF] * 4.0f;
     float contour = (float)P[P_CONTOUR] / 127.0f * 5.0f;
-    float k = clampf(4.15f * std::pow((float)P[P_EMPH] / 127.0f, 1.1f) + vcm[NOSC].reso * 0.3f + dst[LD_EMPH] * 2.0f, 0.0f, 4.6f);
+    /* the emphasis as measured on a Moog ladder (KONSEQUENT 73: 4.6 * r^0.8); the cutoff shapes the loop further below */
+    const float rEm = (float)P[P_EMPH] / 127.0f;
+    float k = clampf(4.6f * std::pow(rEm, 0.8f) * (1.0f + 0.04f * rEm) + vcm[NOSC].reso * 0.3f + dst[LD_EMPH] * 2.0f, 0.0f, 5.2f);
     bool hp = P[P_FMODE] == 1;
 
     /* the mixer's gains (the panel's 0..10: a curve, 5 about a quarter) */
-    auto vol = [&](int v, int on) { float x = (float)P[v] / 127.0f; return P[on] ? x * x * 1.1f : 0.0f; };
+    /* (as on KONSEQUENT 73's Moog mixer: 5 about half, past it the ladder's input is driven, a Model D's trick) */
+    auto vol = [&](int v, int on) { float x = (float)P[v] / 127.0f; return P[on] ? 1.6f * std::pow(x, 1.6f) : 0.0f; };
     float gO[NOSC] = {vol(P_O1_VOL, P_O1_ON), vol(P_O2_VOL, P_O2_ON), vol(P_O3_VOL, P_O3_ON), vol(P_O4_VOL, P_O4_ON)};
     for (int i = 0; i < NOSC; i++)
         gO[i] *= vcm[i].level;
@@ -1167,7 +1173,11 @@ void Engine::voiceChunk()
         }
         x += o4 * gO[3] * (gStart[3] + gStep[3] * (float)s);
         x += noise * gN + fb * gE;
-        float drv = x * 0.55f;
+        /* the mixer: AC coupled, linear at playing levels, a soft and slightly lopsided limit when driven hot */
+        mxHp += (x - mxHp) * mxCouple;
+        x -= mxHp;
+        x = (tanhA(x * 0.25f + 0.035f) - 0.0349857f) * 4.0f;
+        float drv = x * 0.42f + 2e-5f * wn;   /* (the circuit's own hiss: what starts it singing) */
         m2 = std::max(m2, std::fabs(drv));
         /* the ladder: four one-poles (zero-delay), the feedback solved, the input stage saturating */
         float oct = (cut0 + cutStep * (float)(s + 1)) + contour * eF + (fltModOn > 0.0f ? mod * fltModOn * 2.5f : 0.0f);
@@ -1178,7 +1188,10 @@ void Engine::voiceChunk()
         float b1 = fs[0] / (1.0f + g), b2 = fs[1] / (1.0f + g), b3 = fs[2] / (1.0f + g), b4 = fs[3] / (1.0f + g);
         float S = G * G * G * b1 + G * G * b2 + G * b3 + b4;
         float G4 = G * G * G * G;
-        float u = (drv * (1.0f + 0.25f * kk) - kk * S) / (1.0f + kk * G4);
+        /* the loop gain follows the cutoff: the mids whistle, the lows and the very top less (a Moog ladder) */
+        const float lo = clampf(oct, 0.0f, 10.0f);
+        const float km = kk * (lo < 7.5f ? 0.8f + 0.4f * lo / 7.5f : 1.2f - 0.3f * std::min(1.0f, (lo - 7.5f) / 1.9f));
+        float u = (drv * (1.0f + 0.1f * km) - km * S) / (1.0f + km * G4);
         u = tanhA(u + 1e-7f * wn);
         float y0 = u, yy[4];
         for (int st = 0; st < 4; st++) {
@@ -1186,11 +1199,11 @@ void Engine::voiceChunk()
             float y = v + fs[st];
             fs[st] = y + v;
             yy[st] = y;
-            y0 = y;
+            y0 = st == 0 ? tanhA(y * 1.15f) * (1.0f / 1.15f) : y;   /* (the first stage's transistors: their own warmth) */
         }
         float out = hp ? (u - 4.0f * yy[0] + 6.0f * yy[1] - 4.0f * yy[2] + yy[3]) : yy[3];
         /* the VCA */
-        out *= eA * aAmt;
+        out *= eA * aAmt * 1.18f;   /* (the ladder after the Moog values: its level made up) */
         fb = out;
         /* DISTORTION */
         if (dOn) {
@@ -1215,7 +1228,7 @@ void Engine::fxChunk()
      * inverted; wet and dry mixed equally on each side. I: 0.513 Hz, II: 0.863 Hz, both 1.66 .. 5.35 ms; I+II: a quick
      * 9.75 Hz shimmer over 3.3 .. 3.7 ms. The BBD's own sound: the anti-alias filter before it and the reconstruction
      * filter after (about 8 kHz, two poles each), the compander's soft edge, its faint hiss */
-    bool cOn = P[P_CHO_ON];
+    bool cOn = P[P_CHO_ON] && (P[P_CHO1] || P[P_CHO2]);   /* (neither I nor II pressed: no chorus, as on the Juno) */
     choMix += ((cOn ? 1.0f : 0.0f) - choMix) * 0.05f;
     int cm = P[P_CHO1] && P[P_CHO2] ? 3 : P[P_CHO2] ? 2 : 1;
     float cHz = cm == 1 ? 0.513f : cm == 2 ? 0.863f : 9.75f;
