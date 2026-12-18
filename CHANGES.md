@@ -5,7 +5,9 @@ Discord post as they are; `[minor]` / `[major]` on a line for a bigger version s
 post), and leave VERSION alone. After the merge into main the release is made by itself (auto-release.yml).
 
 ## Unreleased
-- [major] First version: a paraphonic synth in the spirit of the Behringer Poly D - four oscillators with the Minimoog's six waveforms, MONO / UNISON / PARA with AUTO DAMP, true POLY with 4 or 8 voices (a right click on the display), the 24 dB ladder with EMPHASIS up to self-oscillation, filter and loudness contours, MODULATION MIX, feedback, distortion, the Juno-style chorus I / II / I+II, a big hall, arpeggiator and a 32-step sequencer.
+
+## 1.0
+- First version: a paraphonic synth in the spirit of the Behringer Poly D - four oscillators with the Minimoog's six waveforms, MONO / UNISON / PARA with AUTO DAMP, true POLY with 4 or 8 voices (a right click on the display), the 24 dB ladder with EMPHASIS up to self-oscillation, filter and loudness contours, MODULATION MIX, feedback, distortion, the Juno-style chorus I / II / I+II, a big hall, arpeggiator and a 32-step sequencer.
 - The filter and the mixer after the values measured on a Moog ladder: emphasis curve, loop gain that follows the cutoff, the mixer driving the ladder hard.
 - Two extra LFOs on the strip: rate, amount, eight shapes, a destination and a SYNC key each (4 bars to 1/64, on the bar while the host plays).
 - LOW SPLIT: under the split point (C3 by default) oscillator 4 plays a mono bass, above it oscillators 1-3 play the chords.
@@ -13,3 +15,4 @@ post), and leave VERSION alone. After the merge into main the release is made by
 - Every switch an ON/OFF key that lights in its section's colour.
 - STUDIO view with every setting on one page, and a SEQ view for all 32 steps.
 - Warm-up on start: about 30 seconds out of tune like a cold analog synth (off in GLOBALS).
+
