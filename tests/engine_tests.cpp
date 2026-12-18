@@ -129,7 +129,7 @@ int main()
             playing += e->oscGate(i) > 0.5f;
         CHECK(playing == 2, "%d oscillators sound for two notes", playing);
         e->noteOff(72);
-        render(*e, 0.05);
+        render(*e, 0.15);                        /* (AUTO DAMP's breath: 80 ms) */
         CHECK(mel >= 0 && e->oscGate(mel) < 0.01f, "the melody's oscillator still %f", mel >= 0 ? e->oscGate(mel) : -1.f);
         CHECK(bass >= 0 && e->oscGate(bass) > 0.99f, "the bass went");
         CHECK(e->ampEnv() > 0.5f, "the contour closed with a key still held");
@@ -444,6 +444,37 @@ int main()
             for (int t = 0; t < 4; t++) e->render(L, R, 256);
         }
         CHECK(first >= 0 && moved == 0, "the key moved to another oscillator %d times", moved);
+        delete e;
+    }
+
+    std::printf("PARA + AUTO DAMP: a chord let go (keys a few ms apart) rings out whole, not its last key alone\n");
+    {
+        Program p = init;
+        p.p[P_MODE] = MD_POLY;
+        p.p[P_AUTODAMP] = 1;
+        p.p[P_DECAY_SW] = 1;
+        Engine *e = fresh(p);
+        for (int n : {59, 65, 71, 73})
+            e->noteOn(n, 0.8f);
+        render(*e, 0.3);
+        for (int n : {59, 65, 71, 73}) {
+            e->noteOff(n);
+            render(*e, 0.015);
+        }
+        render(*e, 0.05);
+        int on = 0;
+        for (int i = 0; i < 4; i++)
+            on += e->oscGate(i) > 0.5f;
+        CHECK(on == 4, "%d of four ring out", on);
+        e->noteOn(60, 0.8f);                     /* (one key held, another let go and kept up: damped as ever) */
+        e->noteOn(64, 0.8f);
+        render(*e, 0.1);
+        e->noteOff(64);
+        render(*e, 0.1);
+        on = 0;
+        for (int i = 0; i < 4; i++)
+            on += e->oscGate(i) > 0.5f;
+        CHECK(on == 1, "%d sound with one key held", on);
         delete e;
     }
 

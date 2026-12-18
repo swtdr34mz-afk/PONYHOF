@@ -124,6 +124,8 @@ private:
         uint32_t age = 0;
         float drift = 0.0f, driftT = 0.0f;
         bool reset = false;                      /* (the gate restarts it: at the next sample) */
+        float dampT = -1.0f;                     /* AUTO DAMP: seconds until it is silenced (-1: not pending) */
+        bool fromKey = false;                    /* (its last note came from a key, not the arp or the sequencer) */
     };
     struct Act {                                 /* a note sounding: who (a key, the arp, the sequencer), which, how hard */
         int id, note, ch;

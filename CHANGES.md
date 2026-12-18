@@ -5,6 +5,7 @@ Discord post as they are; `[minor]` / `[major]` on a line for a bigger version s
 post), and leave VERSION alone. After the merge into main the release is made by itself (auto-release.yml).
 
 ## Unreleased
+- PARA with AUTO DAMP: a chord let go rings out whole; before, only its last key rang on (a different one each time)
 
 ## 1.3
 - CUTOFF and EMPHASIS glide smoothly when turned or automated, no more stepping
