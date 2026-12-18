@@ -383,6 +383,29 @@ int main()
         delete e;
     }
 
+    std::printf("PARA: the same key struck again quickly stays on its ringing oscillator (no click)\n");
+    {
+        Program p = init;
+        p.p[P_MODE] = MD_POLY;
+        p.p[P_DECAY_SW] = 1;                     /* (a long release: the key comes back while it still rings) */
+        Engine *e = fresh(p);
+        float L[256], R[256];
+        int first = -1, moved = 0;
+        for (int k = 0; k < 5; k++) {
+            e->noteOn(60, 0.8f);
+            for (int t = 0; t < 8; t++) e->render(L, R, 256);
+            for (int i = 0; i < 4; i++)
+                if (e->oscNote(i) == 60 && e->oscGate(i) > 0.5f) {
+                    if (first < 0) first = i;
+                    moved += i != first;
+                }
+            e->noteOff(60);
+            for (int t = 0; t < 4; t++) e->render(L, R, 256);
+        }
+        CHECK(first >= 0 && moved == 0, "the key moved to another oscillator %d times", moved);
+        delete e;
+    }
+
     std::printf("PARA: a single line goes round the four oscillators (keys and arp)\n");
     {
         Engine *e = fresh(init);

@@ -5,6 +5,7 @@ Discord post as they are; `[minor]` / `[major]` on a line for a bigger version s
 post), and leave VERSION alone. After the merge into main the release is made by itself (auto-release.yml).
 
 ## Unreleased
+- PARA: striking the same key again while it still rings stays on its oscillator, no more click on quick repeats
 - POLY 4 / 8: a gentle compressor on the voice sum, so full chords no longer pile up into the limiter and single notes come out louder
 - POLY 4 / 8: a key in the very first moment after loading now plays all four oscillators, not OSC 1 alone
 - Init patch: the mixer starts clean at 5 instead of 8 (turn it up for the filter overdrive)

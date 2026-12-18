@@ -488,7 +488,13 @@ void Engine::assign()
                 int best = -1;
                 uint32_t ba = 0xFFFFFFFFu;
                 int bestJ = -1;
-                for (int j = 0; j < nk; j++) {   /* a free one, the next in turn: the Poly D goes round its oscillators */
+                for (int j = 0; j < nk; j++)     /* the same key again: back on the oscillator still ringing with it */
+                    if (O[ks[j]].id < 0 && O[ks[j]].note == act[i].note && O[ks[j]].gt > 0.5f && envA > 0.001f)
+                        bestJ = j;               /* (handing it to another would cut its tail and start a new phase: a click) */
+                const bool again = bestJ >= 0;
+                if (again)
+                    best = ks[bestJ];
+                for (int j = 0; !again && j < nk; j++) {   /* a free one, the next in turn: the Poly D goes round its oscillators */
                     Osc &o = O[ks[j]];           /* (a single line, from the keys, the arp or the sequencer, steps */
                     if (o.id >= 0)               /*  through 1, 2, 3, 4: its "wave sequencing") */
                         continue;
