@@ -239,6 +239,10 @@ void redKey(Graphics &g, Rectangle<float> r, bool lit, bool down, bool pad, int 
         g.setGradientFill(gl);
         g.fillEllipse(Rectangle<float>(rad * 2.0f, rad * 2.0f).withCentre(c));
     }
+    if (!pad) {   /* (the flat keys: their slot drawn a touch wider and darker, as the square keys' edge reads) */
+        g.setColour(Colour(0xe0050506));
+        g.fillRoundedRectangle(r.expanded(1.6f, 1.6f), 2.2f);
+    }
     if (drawPart(g, juce::String(pad ? "pad_" : "rkey_") + (lit ? "1_" : "0_") + juce::String((seed * 7 + 3) % 6), down ? r.translated(0.0f, 0.7f) : r, lit ? glow : Colour())) {
         juce::ignoreUnused(seed);
         return;

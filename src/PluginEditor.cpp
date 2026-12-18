@@ -1212,7 +1212,7 @@ constexpr float CHEEK = 40.0f;
 constexpr float FACE_B = 500;                    /* the face's bottom */
 constexpr float R[4] = {82, 186, 290, 392};      /* the four rows */
 constexpr float NAMEY = 470;                     /* the sections' names */
-constexpr float S0 = 40, S1 = 230, S2 = 590, S3 = 930, S4 = 1264, S5 = 1588, S6 = 1680;   /* the sections' borders */
+constexpr float S0 = 40, S1 = 230, S2 = 590, S3 = 872, S4 = 1231.8, S5 = 1580.9, S6 = 1680;   /* the sections' borders */
 /* CONTROLLERS */
 constexpr float CA = 92, CB = 182;
 /* OSCILLATOR BANK: OSC 4 CONTROL, RANGE, FREQUENCY, WAVEFORM */
@@ -1221,21 +1221,21 @@ constexpr float O4C = 255, ORG = 318, OFQ = 428, OWV = 534;
 constexpr float MV = 640, MR = 724, MK = 818, MW = 884;
 constexpr float MEXT = 134, MNOI = 340;
 /* FILTER and LOUDNESS CONTOUR: the switch column, three knobs */
-constexpr float FS = 966;
-constexpr float FK[3] = {1046, 1126, 1204};
+constexpr float FS = 910.8;
+constexpr float FK[3] = {997, 1083.2, 1167.2};
 constexpr float FSW[5] = {54, 118, 182, 246, 310};
 constexpr float SEQ_T = 352;                     /* the sequencer's top line */
 /* DISTORTION, CHORUS, HALL */
-constexpr float DK[3] = {1306, 1392, 1478};
-constexpr float DON = 1550;
-constexpr float CHO[2] = {1360, 1452};
+constexpr float DK[3] = {1277.1, 1369.7, 1462.4};
+constexpr float DON = 1539.9;
+constexpr float CHO[2] = {1335.3, 1434.4};
 /* the sequencer: its keys, the page LEDs, BACK / TIE, the pads */
-constexpr float SQB[4] = {972, 1018, 1064, 1110};
+constexpr float SQB[4] = {917.2, 966.8, 1016.4, 1065.9};
 constexpr float SQBY[2] = {392, 430};
-constexpr float SQL0 = 1156, SQLD = 17;
-constexpr float PAD0 = 1306, PADD = 35.0f, PADY = 412;
+constexpr float SQL0 = 1115.5, SQLD = 18.3;
+constexpr float PAD0 = 1277.1, PADD = 37.7f, PADY = 412;
 /* OUTPUT */
-constexpr float OUTX = 1634;
+constexpr float OUTX = 1630.4;
 /* the strip under the face */
 constexpr float BY = 570;
 constexpr float LFX[2] = {120, 352}, LFD = 76, SPX = 556;   /* (the strip: LFO 1, LFO 2, LOW SPLIT) */
@@ -1359,9 +1359,9 @@ void Panel::build()
     knob(MK, MEXT, P_EXT_VOL);
     rocker(MR, MNOI, P_NOISE_ON, ORANGE);
     knob(MK, MNOI, P_NOISE_VOL);
-    rocker(MW, MNOI, P_NOISE_PINK, ORANGE, 2, true);
+    rocker(MK, MNOI + 68.0f, P_NOISE_PINK, ORANGE, 2, true);
     /* OVERLOAD: the mixer drives the filter hard */
-    add<Leds>(std::vector<juce::Point<float>>{{MW, MEXT}}, [this](int) { return proc.overloadNow.load() ? 1.0f : 0.0f; })->fit();
+    add<Leds>(std::vector<juce::Point<float>>{{MK, MEXT + 72.0f}}, [this](int) { return proc.overloadNow.load() ? 1.0f : 0.0f; })->fit();
 
     /* ---- FILTER, LOUDNESS CONTOUR */
     rocker(FS, FSW[0], P_FMODE, TURQ);
@@ -1696,9 +1696,9 @@ void Panel::paintBackgroundRaw(juce::Graphics &g, float sc)
         scale(MK, MEXT, KD, TEN);
         two(MK, MNOI - 48.0f, "NOISE", "VOLUME", 8.5f);
         scale(MK, MNOI, KD, TEN);
-        small(MW, MEXT - 18.0f, "OVERLOAD", 7.0f);
-        small(MW, MNOI - 34.0f, "WHITE", 7.0f);
-        small(MW, MNOI + 34.0f, "PINK", 7.0f);
+        small(MK, MEXT + 58.0f, "OVERLOAD", 7.0f);
+        small(MK - 36.0f, MNOI + 68.0f, "WHITE", 7.0f);
+        small(MK + 34.0f, MNOI + 68.0f, "PINK", 7.0f);
         secName(S2, S3, NAMEY, "MIXER");
     }
 
@@ -1728,7 +1728,7 @@ void Panel::paintBackgroundRaw(juce::Graphics &g, float sc)
         small((FK[0] + FK[2]) * 0.5f, R[1] + 46.0f, "FILTER", 10.5f);
         hline(S3, S5, SEQ_T);
         small((FK[0] + FK[2]) * 0.5f, SEQ_T - 11.0f, "LOUDNESS CONTOUR", 10.5f);
-        vline(S3 + 70.0f, 18.0f, SEQ_T);
+        vline(S3 + 75.0f, 18.0f, SEQ_T);
     }
 
     /* DISTORTION, CHORUS, HALL */
