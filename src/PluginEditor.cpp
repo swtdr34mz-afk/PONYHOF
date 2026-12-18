@@ -325,7 +325,7 @@ public:
     {
         for (size_t i = 0; i < pts.size(); i++) {
             auto c = pts[i] - getPosition().toFloat();
-            pony::led(g, juce::Rectangle<float>(yellow ? 30.0f : 22.0f, yellow ? 30.0f : 22.0f).withCentre(c), yellow ? juce::Colour(0xff3fe6ff) : juce::Colour(0xffff2a14), shown[i]);
+            pony::led(g, juce::Rectangle<float>(yellow ? 30.0f : 22.0f, yellow ? 30.0f : 22.0f).withCentre(c), juce::Colour(0xff3fe6ff), shown[i], yellow);   /* (every lamp cyan: the one light colour) */
         }
     }
     void poll() override
@@ -1734,7 +1734,7 @@ void Panel::paintBackgroundRaw(juce::Graphics &g, float sc)
     small(OUTX, R[1] - 36.0f, "MASTER", 8.5f);
     scale(OUTX, R[1] + 8.0f, KD, TEN);
     pony::jack(g, {OUTX, R[2] + 6.0f}, 19.0f);
-    pony::led(g, C(OUTX, R[3] - 30.0f, 16.0f, 16.0f), Colour(0xffffb020), 1.0f);
+    pony::led(g, C(OUTX, R[3] - 30.0f, 16.0f, 16.0f), Colour(0xffffb020), 1.0f);   /* (POWER stays amber) */
     small(OUTX, R[3] - 16.0f, "POWER", 7.0f);
     pony::slide(g, C(OUTX, R[3] + 14.0f, 18.0f, 30.0f), 2, 0, true);
     secName(S5, S6, NAMEY, "OUTPUT", 21.0f);
@@ -1795,8 +1795,8 @@ void Panel::paintBackgroundRaw(juce::Graphics &g, float sc)
         small(1042, BY + 50.0f, "NEXT >", 7.0f);
         small(1110, BY - 2.0f, "STUDIO", 7.0f);
         small(1110, BY + 50.0f, "PHONE", 7.0f);
-        pony::namePlate(g, C(1360.0f, BY + 2.0f, 220.0f, 44.0f), false);   /* (the plate carries the maker's logo) */
-        drawTag(g, C(1360.0f, BY + 2.0f, 176.0f, 26.0f), Colour(0xff17181a));
+        pony::namePlate(g, C(1440.0f, BY + 2.0f, 280.0f, 54.0f), false);   /* (the plate carries the maker's logo) */
+        drawTag(g, C(1440.0f, BY + 2.0f, 228.0f, 34.0f), Colour(0xff17181a));
     }
 
     /* a few years of use (worn round the knobs played most), dust only between the parts; the knobs' shadows */
@@ -1898,7 +1898,7 @@ PnyEditor::PnyEditor(PnyProcessor &p) : AudioProcessorEditor(&p), proc(p), panel
     setSize((int)std::lround(W * s), (int)std::lround(H * s));
     help.withManual(kManual, "PONYHOF");
     addAndMakeVisible(help);
-    help.place(1500.0f / 1720.0f, (L::BY + 2.0f) / 640.0f, 0.017f);   /* (on the row of STUDIO and PHONE, in the free space before the nameplate) */
+    help.place(1612.0f / 1720.0f, (L::BY + 2.0f) / 640.0f, 0.017f);   /* (on the row of STUDIO and PHONE, in the free space before the nameplate) */
     swtd::fitToScreen(*this);   /* never larger than the screen it opens on */
     studio = std::make_unique<StudioView>(proc, panel);
     addChildComponent(*studio);
@@ -1951,7 +1951,7 @@ void PnyEditor::resized()
     }
     if (welcomeCard != nullptr)
         welcomeCard->setBounds(getLocalBounds());
-    help.place(1500.0f / 1720.0f, (L::BY + 2.0f) / 640.0f, 0.017f);   /* (on the row of STUDIO and PHONE, in the free space before the nameplate) */
+    help.place(1612.0f / 1720.0f, (L::BY + 2.0f) / 640.0f, 0.017f);   /* (on the row of STUDIO and PHONE, in the free space before the nameplate) */
     float s = (float)getWidth() / (float)PnyPanel::W;
     zoom.resized();                          /* (the panel\'s scale, or the zoomed section\'s) */
     if (!sized)

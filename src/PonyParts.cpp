@@ -189,36 +189,44 @@ void yellowKey(Graphics &g, Rectangle<float> r, bool down, int seed)
     g.drawRoundedRectangle(in.reduced(0.5f), 2.0f, 0.8f + rnd(seed, 1));
 }
 
-void led(Graphics &g, Rectangle<float> r, Colour c, float level)
+void led(Graphics &g, Rectangle<float> r, Colour c, float level, bool ring)
 {
-    if (level < 0.02f) {   /* off: a dark lens in a light grey ring */
-        auto ctr0 = r.getCentre();
-        float d0 = juce::jmin(r.getWidth(), r.getHeight()) * 0.36f;
-        auto e = Rectangle<float>(d0, d0).withCentre(ctr0);
-        g.setColour(Colour(0xff141516));
-        g.fillEllipse(e);
-        g.setColour(Colour(0xffaeb0b2).withAlpha(0.85f));
-        g.drawEllipse(e.reduced(0.5f), juce::jmax(0.9f, d0 * 0.12f));
-        g.setColour(Colours::white.withAlpha(0.18f));
-        g.fillEllipse(e.reduced(d0 * 0.3f).translated(-d0 * 0.1f, -d0 * 0.12f).withSizeKeepingCentre(d0 * 0.25f, d0 * 0.18f));
-        return;
-    }
+    /* a small panel LED as it really looks: a hole in the panel (its rim a hair dark, the lower right lip catching the
+       lamp), a smoky lens in it; lit, a hot point in the lens, the colour round it and a soft glow on the panel. The
+       sequencer's step lamps sit in a light grey ring, as on the hardware. */
     auto ctr = r.getCentre();
-    float d = juce::jmin(r.getWidth(), r.getHeight());
-    float core = d * 0.34f;
-    if (level > 0.01f) {
-        ColourGradient gl(c.withAlpha(0.45f * level), ctr.x, ctr.y, c.withAlpha(0.0f), ctr.x + d * 0.5f, ctr.y, true);
+    const float d = juce::jmin(r.getWidth(), r.getHeight());
+    const float L = d * (ring ? 0.36f : 0.30f);       /* the lens */
+    auto lens = Rectangle<float>(L, L).withCentre(ctr);
+    level = juce::jlimit(0.0f, 1.0f, level);
+    if (level > 0.01f) {                              /* the glow on the panel (inside the part's own bounds) */
+        ColourGradient gl(c.withAlpha(0.42f * level), ctr.x, ctr.y, c.withAlpha(0.0f), ctr.x + d * 0.5f, ctr.y, true);
+        gl.addColour(0.35, c.withAlpha(0.18f * level));
         g.setGradientFill(gl);
         g.fillEllipse(Rectangle<float>(d, d).withCentre(ctr));
     }
-    auto b = Rectangle<float>(core, core).withCentre(ctr);
-    Colour off = Colour(0xff2a2b2d).interpolatedWith(c, 0.06f);   /* (off: a dark grey lens, as on the hardware) */
-    Colour on = c.interpolatedWith(Colours::white, 0.45f);
-    g.setGradientFill(ColourGradient(off.interpolatedWith(on, level), ctr.x - core * 0.2f, ctr.y - core * 0.2f,
-                                     off.interpolatedWith(c, level), ctr.x + core * 0.5f, ctr.y + core * 0.5f, true));
-    g.fillEllipse(b);
-    g.setColour(Colours::white.withAlpha(0.35f));
-    g.fillEllipse(b.reduced(core * 0.3f).translated(-core * 0.12f, -core * 0.14f).withSizeKeepingCentre(core * 0.25f, core * 0.2f));
+    /* the hole */
+    g.setColour(Colour(0xff0b0c0d));
+    g.fillEllipse(lens.expanded(L * 0.12f).translated(L * 0.03f, L * 0.05f));
+    g.setColour(Colours::white.withAlpha(0.07f));
+    g.drawEllipse(lens.expanded(L * 0.14f).translated(L * 0.05f, L * 0.07f), juce::jmax(0.5f, L * 0.05f));
+    if (ring) {
+        g.setColour(Colour(0xffaeb0b2).withAlpha(0.8f));
+        g.drawEllipse(lens.expanded(L * 0.05f), juce::jmax(0.8f, L * 0.11f));
+    }
+    /* the lens: smoky glass, tinted by its colour; lit, its colour from inside with a hot middle */
+    const Colour dark = Colour(0xff15191a).interpolatedWith(c, 0.05f), darkMid = Colour(0xff242b2d).interpolatedWith(c, 0.08f);
+    const Colour hot = c.interpolatedWith(Colours::white, 0.65f), mid = c, edge = c.darker(0.9f);
+    ColourGradient lg(darkMid.interpolatedWith(hot, level), ctr.x - L * 0.05f, ctr.y - L * 0.05f,
+                      dark.interpolatedWith(edge, level), ctr.x + L * 0.5f, ctr.y, true);
+    lg.addColour(0.45, dark.interpolatedWith(mid, level));
+    g.setGradientFill(lg);
+    g.fillEllipse(lens);
+    /* the lamp's reflection: soft, small, up left (two layers, no hard edge) */
+    g.setColour(Colours::white.withAlpha(0.10f));
+    g.fillEllipse(Rectangle<float>(L * 0.42f, L * 0.30f).withCentre({ctr.x - L * 0.17f, ctr.y - L * 0.19f}));
+    g.setColour(Colours::white.withAlpha(0.22f));
+    g.fillEllipse(Rectangle<float>(L * 0.20f, L * 0.13f).withCentre({ctr.x - L * 0.19f, ctr.y - L * 0.21f}));
 }
 
 void redKey(Graphics &g, Rectangle<float> r, bool lit, bool down, bool pad, int seed)
