@@ -6,6 +6,7 @@
 #include "Presets.h"
 #include <cmath>
 #include <cstdio>
+#include <string>
 #include <vector>
 #include <cstdlib>
 
@@ -233,6 +234,47 @@ int main()
         delete e;
     }
 
+    std::printf("POLY 4 / 8: full chords stay under the limiter, even with every oscillator at 10\n");
+    {
+        for (int vc : {VC_POLY4, VC_POLY8}) {
+            Program p = init;
+            p.p[P_MODE] = MD_POLY;
+            p.p[P_VOICES] = (int16_t)vc;
+            for (int v : {P_O1_VOL, P_O2_VOL, P_O3_VOL, P_O4_VOL})
+                p.p[v] = 127;
+            Engine *e = fresh(p);
+            render(*e, 0.05);
+            for (int n : {36, 48, 55, 60, 64, 67, 71, 74})
+                e->noteOn(n, 1.0f);
+            render(*e, 0.5);
+            Run r = render(*e, 1.0);
+            CHECK(r.peak < 0.68f, "voices %d: peak %f, the limiter at work", vc, r.peak);
+            delete e;
+        }
+    }
+
+    std::printf("POLY: a key in the very first block plays all four oscillators\n");
+    {
+        Program p = init;
+        p.p[P_MODE] = MD_POLY;
+        p.p[P_VOICES] = VC_POLY4;
+        p.p[P_O1_ON] = 0;                        /* (OSC 1 off: what sounds comes from 2-4) */
+        Engine *e = fresh(p);
+        e->noteOn(60, 0.8f);
+        Run r = render(*e, 0.5);
+        CHECK(r.rms > 0.01f, "OSC 2-4 silent (rms %f)", r.rms);
+        delete e;
+    }
+
+    std::printf("the split point by name, C2 by default\n");
+    {
+        char t[16];
+        paramText(P_SPLIT_NOTE, init.p[P_SPLIT_NOTE], t, sizeof t);
+        CHECK(std::string(t) == "C2", "default split %s", t);
+        paramText(P_SPLIT_NOTE, 61, t, sizeof t);
+        CHECK(std::string(t) == "C#3", "61 reads %s", t);
+    }
+
     std::printf("emphasis at the top rings by itself (self-oscillation)\n");
     {
         Program p = init;
@@ -367,7 +409,7 @@ int main()
         delete e;
     }
 
-    std::printf("LOW SPLIT: under C3 oscillator 4 alone, a mono bass; above, oscillators 1-3 the chord\n");
+    std::printf("LOW SPLIT: under C2 (the default) oscillator 4 alone, a mono bass; above, oscillators 1-3 the chord\n");
     {
         Engine *e = fresh(init);
         e->setParam(P_SPLIT_ON, 1);

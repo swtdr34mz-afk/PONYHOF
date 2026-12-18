@@ -49,10 +49,10 @@ const ParamDef PARAMS[NPARAM] = {
     {"o4_freq", "Osc 4 Frequency", -700, 700, 0, K_FREQ, nullptr},
     C("o4_wave", "Osc 4 Waveform", NWAVE, WF_SAW, WAVE4_NAME),
     B("o4_key", "Osc 4 Control", 1),
-    T("o1_vol", "Osc 1 Volume", 102), B("o1_on", "Osc 1 On", 1),
-    T("o2_vol", "Osc 2 Volume", 102), B("o2_on", "Osc 2 On", 1),
-    T("o3_vol", "Osc 3 Volume", 102), B("o3_on", "Osc 3 On", 1),
-    T("o4_vol", "Osc 4 Volume", 102), B("o4_on", "Osc 4 On", 1),
+    T("o1_vol", "Osc 1 Volume", 64), B("o1_on", "Osc 1 On", 1),
+    T("o2_vol", "Osc 2 Volume", 64), B("o2_on", "Osc 2 On", 1),
+    T("o3_vol", "Osc 3 Volume", 64), B("o3_on", "Osc 3 On", 1),
+    T("o4_vol", "Osc 4 Volume", 64), B("o4_on", "Osc 4 On", 1),
     T("ext_vol", "Feedback Volume", 0), B("ext_on", "Feedback On", 0),
     T("noise_vol", "Noise Volume", 0), B("noise_on", "Noise On", 0),
     C("noise_pink", "Noise Color", 2, 0, NOISE),
@@ -93,7 +93,7 @@ const ParamDef PARAMS[NPARAM] = {
     C("lfo_dest", "LFO 1 Destination", NLFODEST, LD_PITCH, LFODEST), N("lfo_amt", "LFO 1 Amount", -64, 63, 0),
     T("lfo2_rate", "LFO 2 Rate", 40), C("lfo2_shape", "LFO 2 Shape", NLFOSHAPE, LS_TRI, LFOSH),
     C("lfo2_dest", "LFO 2 Destination", NLFODEST, LD_CUTOFF, LFODEST), N("lfo2_amt", "LFO 2 Amount", -64, 63, 0),
-    B("split_on", "Low Split", 0), N("split_note", "Split Point", 24, 96, 60),
+    B("split_on", "Low Split", 0), {"split_note", "Split Point", 24, 96, 48, K_NOTE, nullptr},
     C("voices", "Voices", NVOICES, VC_PARA4, VOICES),
     B("lfo_sync", "LFO 1 Sync", 0), B("lfo2_sync", "LFO 2 Sync", 0),
 };
@@ -112,6 +112,11 @@ void paramText(int p, int v, char *out, int n)
     case K_FREQ: std::snprintf(out, (size_t)n, "%+.2f st", (double)v / 100.0); break;
     case K_CUTOFF: std::snprintf(out, (size_t)n, "%+.2f", ((double)v / 1023.0) * 8.0 - 4.0); break;
     case K_CENTS: std::snprintf(out, (size_t)n, "%+d ct", v); break;
+    case K_NOTE: {   /* (a key by name, middle C = C3, as in the sequencer's display) */
+        static const char *const nm[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+        std::snprintf(out, (size_t)n, "%s%d", nm[((v % 12) + 12) % 12], v / 12 - 2);
+        break;
+    }
     default: std::snprintf(out, (size_t)n, "%d", v);
     }
 }

@@ -215,6 +215,8 @@ private:
     void seqStopAll();
     void chunk();
     void voiceChunk();                           /* the voice: clock, contours, oscillators, filter, VCA, distortion */
+    float busEnv = 0.0f;                         /* (the poly summing bus's compressor) */
+    void subProg(Engine &e) const;
     void fxChunk();                              /* after the voices: chorus, hall, volume, the output stage */
     void polyChunk();                            /* POLY 4 / 8: the voices, each a whole Poly D on one note, summed */
     void polyAssign();

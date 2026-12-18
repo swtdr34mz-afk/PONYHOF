@@ -951,12 +951,7 @@ void Engine::polyChunk()
     float sum[CH] = {};
     for (int v = 0; v < polyN; v++) {
         Engine &e = *sub[v];
-        std::memcpy(e.prog.p, prog.p, sizeof prog.p);
-        e.prog.p[P_MODE] = MD_MONO;
-        e.prog.p[P_ARP_ON] = 0;
-        e.prog.p[P_SEQ_PLAY] = 0;
-        e.prog.p[P_SPLIT_ON] = 0;
-        e.prog.p[P_VOICES] = VC_PARA4;
+        subProg(e);
         e.bendV = bendV;
         e.mwV = mwV;
         e.prV = prV;
@@ -972,13 +967,34 @@ void Engine::polyChunk()
         for (int s = 0; s < CH; s++)
             sum[s] += e.outL[s];
     }
-    const float g = polyN > 4 ? 0.42f : 0.55f;   /* (many voices into one output stage) */
-    for (int s = 0; s < CH; s++)
-        outL[s] = sum[s] * g;
+    /* many voices into one output stage: as on a poly's summing bus, a gentle compressor (3:1 above the threshold,
+       quick to catch a chord, slow to let go) keeps full chords from piling up into the limiter, single notes pass
+       untouched */
+    const float g = polyN > 4 ? 0.62f : 0.9f, thr = 0.26f;
+    const float atk = 1.0f - std::exp(-1.0f / (0.003f * sr)), rel = 1.0f - std::exp(-1.0f / (0.18f * sr));
+    for (int s = 0; s < CH; s++) {
+        float x = sum[s] * g, a = std::fabs(x);
+        busEnv += (a - busEnv) * (a > busEnv ? atk : rel);
+        float want = busEnv > thr ? std::pow(busEnv / thr, -2.0f / 3.0f) : 1.0f;
+        outL[s] = x * want;
+    }
+}
+
+void Engine::subProg(Engine &e) const
+{
+    /* a poly voice: this program, played as one MONO voice of all four oscillators */
+    std::memcpy(e.prog.p, prog.p, sizeof prog.p);
+    e.prog.p[P_MODE] = MD_MONO;
+    e.prog.p[P_ARP_ON] = 0;
+    e.prog.p[P_SEQ_PLAY] = 0;
+    e.prog.p[P_SPLIT_ON] = 0;
+    e.prog.p[P_VOICES] = VC_PARA4;
 }
 
 void Engine::polyAssign()
 {
+    for (int v = 0; v < polyN; v++)           /* (before any key reaches a voice: else a key in the very first block */
+        subProg(*sub[v]);                     /*  is shared out as in PARA, OSC 1 alone) */
     for (int v = 0; v < polyN; v++) {
         if (subId[v] < 0)
             continue;
