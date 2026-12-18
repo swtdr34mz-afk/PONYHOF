@@ -234,7 +234,6 @@ int main()
         delete e;
     }
 
-<<<<<<< Updated upstream
     std::printf("POLY 4 / 8: full chords stay under the limiter, even with every oscillator at 10\n");
     {
         for (int vc : {VC_POLY4, VC_POLY8}) {
@@ -276,7 +275,6 @@ int main()
         CHECK(std::string(t) == "C#3", "61 reads %s", t);
     }
 
-=======
     std::printf("CUTOFF turned in steps (one per block) glides, no staircase, also while striking a key again and again\n");
     {
         Engine *e = fresh(init);
@@ -302,7 +300,6 @@ int main()
         delete e;
     }
 
->>>>>>> Stashed changes
     std::printf("emphasis at the top rings by itself (self-oscillation)\n");
     {
         Program p = init;
