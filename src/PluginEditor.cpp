@@ -1757,15 +1757,7 @@ void Panel::paintBackgroundRaw(juce::Graphics &g, float sc)
 
     /* the SEQUENCER */
     {
-        {   /* the keys' black frames: the eight function keys in two rows, BACK/TIE, the pads */
-            g.setColour(Colour(0xff0c0c0d));
-            for (int rr = 0; rr < 2; rr++)
-                g.fillRoundedRectangle(Rectangle<float>(SQB[0] - 23.0f, SQBY[rr] - 10.5f, SQB[3] - SQB[0] + 46.0f, 21.0f), 3.0f);
-            g.fillRoundedRectangle(Rectangle<float>(SQL0 + 3.5f * SQLD - 40.0f, SQBY[1] - 10.5f, 80.0f, 21.0f), 3.0f);
-            g.setColour(Colours::white.withAlpha(0.06f));
-            for (int rr = 0; rr < 2; rr++)
-                g.drawRoundedRectangle(Rectangle<float>(SQB[0] - 23.0f, SQBY[rr] - 10.5f, SQB[3] - SQB[0] + 46.0f, 21.0f).translated(0, 0.6f), 3.0f, 0.6f);
-        }
+        /* (no black frames: the keys sit in the panel itself, as every other key) */
         const char *top[4] = {"HOLD/REST", "RESET/ACCENT", "ARP", "PATTERN"};
         const char *bot[4] = {"PROGRAM", "PAGE", "PLAY/STOP", "REC"};
         for (int k = 0; k < 4; k++) {

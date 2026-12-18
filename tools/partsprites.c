@@ -80,8 +80,8 @@ static float height(float x, float y, int *mat)
         return R * 0.20f * roundTop(d, R * 0.10f);                                                     /* the nut, chamfered */
     }
     /* a red key / pad: a clear block in its slot */
-    if (dx < -0.9f || dy < -0.9f) return 0;     /* (a thin gap to the panel, not a bezel: the key sits in the panel) */
-    float d = fminf(dx, dy) - 0.3f;
+    if (dx < -1.3f || dy < -1.3f) return 0;     /* (a thin gap to the panel, not a bezel: the key sits in the panel) */
+    float d = fminf(dx, dy) - 0.35f;
     if (d <= 0) { *mat = M_HOLE; return -2.0f; }
     *mat = M_CAP;
     float top = (down ? 0.20f : 0.28f) * fminf(W, H);
@@ -152,7 +152,7 @@ int main(int argc, char **argv)
                     float x = sx, y = sy - K * hit;
                     float c[3];
                     if (mat == M_HOLE) {                  /* the slot: black (the pads: a dark grey bezel) */
-                        c[0] = c[1] = c[2] = type == T_PAD ? 0.006f : 0.004f;
+                        c[0] = c[1] = c[2] = type == T_PAD ? 0.0025f : 0.004f;
                     } else {
                         const float e = 0.5f / S;
                         int m2;
@@ -208,7 +208,7 @@ int main(int argc, char **argv)
                             if (lit) { float lk = ledK * ledK; em[0] += (1.2f + 0.3f * hue) * core * lk; em[1] += 1.7f * core * lk + 0.10f * halo * ledK; em[2] += 1.8f * core * lk; }
                             else { em[0] += 0.05f * core; em[1] += 0.05f * core; }
                             if (!lit) {   /* off: smoked, nearly black glass; only a hint of red deep in it */
-                                float g0 = 0.030f + 0.008f * cloud - 0.008f * (1 - win) + 0.010f * side;
+                                float g0 = 0.048f + 0.008f * cloud - 0.008f * (1 - win) + 0.010f * side;
                                 em[0] = g0 * 0.95f; em[1] = g0 * 1.0f; em[2] = g0 * 1.12f;   /* (slate grey, as in the photo with the lights off) */
                             }
                             float spec = fr * env(rx, ry, rz) * (lit ? 0.45f : 0.9f);
