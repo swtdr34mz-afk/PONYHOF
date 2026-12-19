@@ -5,6 +5,8 @@ Discord post as they are; `[minor]` / `[major]` on a line for a bigger version s
 post), and leave VERSION alone. After the merge into main the release is made by itself (auto-release.yml).
 
 ## Unreleased
+
+## 1.7
 - SELECT and VALUE turn with each detent now, as a real encoder
 - Knobs less touchy: a full turn takes 300 pixels of drag (was 220), and RANGE, WAVEFORM and the LFO's SHAPE and DESTINATION step about every 45 pixels (was 7)
 
