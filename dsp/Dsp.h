@@ -258,7 +258,7 @@ struct OWave {
         float y = 0.0f;
         if (wTri > 0.0f)
             y += wTri * (ph < 0.5f ? 4.0f * ph - 1.0f : 3.0f - 4.0f * ph);
-        if (wSaw > 0.0f)
+        if (wSaw != 0.0f)                       /* (negative: oscillator 4's reverse saw) */
             y += wSaw * (2.0f * ph - 1.0f);
         if (wPul > 0.0f)
             y += wPul * ((ph < pw ? 1.0f : -1.0f) - dc);
