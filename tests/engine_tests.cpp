@@ -657,6 +657,24 @@ int main()
         CHECK(e->warmUp() == 0.0f, "still warming after 31 s (%f)", e->warmUp());
         delete e;
     }
+    std::printf("every waveform sounds on every oscillator (osc 4's reverse saw too)\n");
+    for (int i = 0; i < 4; i++)
+        for (int w = 0; w < NWAVE; w++) {
+            Program p = init;
+            for (int k = 0; k < 4; k++) {
+                p.p[P_O1_ON + 2 * k] = (int16_t)(k == i ? 1 : 0);
+                p.p[P_O1_VOL + 2 * k] = 127;
+            }
+            p.p[P_NOISE_ON] = p.p[P_EXT_ON] = 0;
+            const int waveP[4] = {P_O1_WAVE, P_O2_WAVE, P_O3_WAVE, P_O4_WAVE};
+            p.p[waveP[i]] = (int16_t)w;
+            Engine *e = fresh(p);
+            for (int n : {48, 55, 60, 64})
+                e->noteOn(n, 0.9f);
+            Run r = render(*e, 0.3);
+            CHECK(r.finite && r.rms > 0.003f, "osc %d wave %s: rms %f", i + 1, WAVE_NAME[w], r.rms);
+            delete e;
+        }
     std::printf(fails ? "\n%d FAILED\n" : "\nall passed\n", fails);
 
     return fails ? 1 : 0;
