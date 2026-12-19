@@ -1,11 +1,11 @@
 # PONYHOF – changes
 
-The newest first. Pull requests put their notes under "## Unreleased
-- OSC 4: the reverse saw (second position on the WAVE knob) sounds again - it was silent", each point on one line (the notes go into the
+The newest first. Pull requests put their notes under "## Unreleased", each point on one line (the notes go into the
 Discord post as they are; `[minor]` / `[major]` on a line for a bigger version step, `<!-- no-announce -->` for no
 post), and leave VERSION alone. After the merge into main the release is made by itself (auto-release.yml).
 
 ## Unreleased
+- OSC 4: the reverse saw (second position on the WAVE knob) sounds again - it was silent
 
 ## 1.7
 - SELECT and VALUE turn with each detent now, as a real encoder
