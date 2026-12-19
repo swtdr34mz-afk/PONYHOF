@@ -5,6 +5,8 @@ Discord post as they are; `[minor]` / `[major]` on a line for a bigger version s
 post), and leave VERSION alone. After the merge into main the release is made by itself (auto-release.yml).
 
 ## Unreleased
+- SELECT and VALUE turn with each detent now, as a real encoder
+- Knobs less touchy: a full turn takes 300 pixels of drag (was 220), and RANGE, WAVEFORM and the LFO's SHAPE and DESTINATION step about every 45 pixels (was 7)
 
 ## 1.6
 - MIDI clock in: the standalone (and any host that sends clock) follows an external clock's tempo, START / STOP and song position, so LFO SYNC, the arpeggiator and the sequencer lock to a drum machine or hardware sequencer

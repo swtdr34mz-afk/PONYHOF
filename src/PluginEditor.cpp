@@ -62,7 +62,8 @@ public:
     {
         /* a Moog knob: the glossy black fluted skirt turns (its flutes rendered at steps within one flute), the spun
            aluminium top with it, the white line down the skirt; the lamp's light stays where the lamp is */
-        const float pos = juce::jlimit(0.0f, 1.0f, shownPos), ang = -2.36f + pos * 4.72f;
+        const float pos = juce::jlimit(0.0f, 1.0f, shownPos);
+        const float ang = kind == KnobKind::encoder ? encAng : -2.36f + pos * 4.72f;   /* (an encoder: endless, as turned) */
         const int seed = 1 + getX() * 7 + getY() * 131;
         const float per = juce::MathConstants<float>::twoPi / (float)rvart::KNOB_FLUTES;
         float ph = std::fmod(ang + 10.0f * per, per) / per;
@@ -114,8 +115,8 @@ public:
             return;
         float dy = startY - e.position.y;
         bool fine = e.mods.isShiftDown();
-        if (!target || stepped) {
-            float step = fine ? 14.0f : 7.0f;
+        if (!target) {                           /* (an encoder: detents; a stepped knob turns like the others below) */
+            float step = fine ? 24.0f : 12.0f;      /* (a detent every 12 pixels: as a real encoder's feel) */
             int n = (int)((dy - acc) / step);
             if (n != 0) {
                 acc += (float)n * step;
@@ -129,15 +130,15 @@ public:
         if (auto *ip = dynamic_cast<juce::AudioParameterInt *>(p)) {
             int lo = ip->getRange().getStart(), hi = ip->getRange().getEnd(), range = hi - lo;
             if (range <= 40) {                       /* a few values: a step every so many pixels */
-                float px = juce::jlimit(3.0f, 18.0f, 200.0f / (float)juce::jmax(1, range)) * (fine ? 3.0f : 1.0f);
+                float px = juce::jlimit(8.0f, 45.0f, 300.0f / (float)juce::jmax(1, range)) * (fine ? 3.0f : 1.0f);
                 int v0 = (int)std::lround(p->convertFrom0to1(startV));
                 set(p, juce::jlimit(lo, hi, v0 + (int)std::lround(dy / px)));
-            } else {                                 /* many: the travel in 220 pixels (fine: 900) */
-                float v = juce::jlimit(0.0f, 1.0f, startV + dy / (fine ? 900.0f : 220.0f));
+            } else {                                 /* many: the travel in 300 pixels (fine: 1200) */
+                float v = juce::jlimit(0.0f, 1.0f, startV + dy / (fine ? 1200.0f : 300.0f));
                 set(p, (int)std::lround(p->convertFrom0to1(v)));
             }
-        } else                                       /* a continuous one (VOLUME): its travel in 220 pixels */
-            p->setValueNotifyingHost(juce::jlimit(0.0f, 1.0f, startV + dy / (fine ? 900.0f : 220.0f)));
+        } else                                       /* a continuous one (VOLUME): its travel in 300 pixels */
+            p->setValueNotifyingHost(juce::jlimit(0.0f, 1.0f, startV + dy / (fine ? 1200.0f : 300.0f)));
     }
     void mouseUp(const juce::MouseEvent &) override
     {
@@ -145,7 +146,7 @@ public:
             rightClick = false;
             return;
         }
-        if (target && !stepped)
+        if (target)
             if (auto *p = target())
                 p->endChangeGesture();
     }
@@ -188,6 +189,9 @@ public:
 private:
     void turn(int n)
     {
+        encAng += (float)n * (juce::MathConstants<float>::twoPi / 24.0f);   /* (24 detents a turn: the knob turns with them) */
+        encAng = std::remainder(encAng, juce::MathConstants<float>::twoPi);
+        repaint();
         if (onTurn) {
             onTurn(n);
             return;
@@ -207,7 +211,7 @@ private:
     std::function<void(juce::RangedAudioParameter *)> onTouch;
     std::function<void(int)> onTurn;
     KnobKind kind, shownKind, bodyKind;
-    float shownPos = -1.0f, startY = 0.0f, acc = 0.0f, bodyScale = 0.0f, startV = 0.0f;
+    float shownPos = -1.0f, startY = 0.0f, acc = 0.0f, bodyScale = 0.0f, startV = 0.0f, encAng = 0.0f;
     bool rightClick = false;
     juce::Image body;
 public:
@@ -1255,6 +1259,7 @@ void Panel::build()
     auto place = [](juce::Component *c, float x, float y, float w, float h) { c->setBounds(Rectangle<float>(w, h).withCentre({x, y}).toNearestInt()); };
     auto knob = [&](float x, float y, int p, float size = KD) {
         auto *c = add<Knob>(*this, P(p), touchP(p), KnobKind::pot);
+        c->setName(PARAMS[p].id);                /* (for the test harness) */
         place(c, x, y, size, size);
         return c;
     };
