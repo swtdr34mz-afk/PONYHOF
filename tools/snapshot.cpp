@@ -102,6 +102,33 @@ int main(int argc, char **argv)
         if (changed)
             return 1;
     }
+    if (std::getenv("SENS")) {                   /* SENS=1: how far a knob turns per pixel dragged (RANGE, WAVEFORM, CUTOFF) */
+        auto src = juce::Desktop::getInstance().getMainMouseSource();
+        auto left = juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier);
+        for (auto *c : ed->getChildren())
+            for (auto *k : c->getChildren())
+                if (k->getName() == "o1_range" || k->getName() == "o1_wave" || k->getName() == "cutoff") {
+                    auto *p = proc.getParameters()[0];
+                    for (auto *q : proc.getParameters())
+                        if (auto *rp = dynamic_cast<juce::RangedAudioParameter *>(q))
+                            if (rp->getParameterID() == k->getName())
+                                p = rp;
+                    juce::String n = k->getName();
+                    for (int px : {20, 40, 100}) {
+                        float v0 = p->getValue();
+                        auto mid = k->getLocalBounds().getCentre().toFloat();
+                        auto t = juce::Time::getCurrentTime();
+                        juce::MouseEvent down(src, mid, left, 0.0f, 0, 0, 0, 0, k, k, t, mid, t, 1, false);
+                        juce::MouseEvent drag(src, mid.translated(0.0f, -(float)px), left, 0.0f, 0, 0, 0, 0, k, k, t, mid, t, 1, true);
+                        k->mouseDown(down);
+                        k->mouseDrag(drag);
+                        k->mouseUp(drag);
+                        std::printf("%s: %d px up -> %s to %s\n", n.toRawUTF8(), px,
+                                    p->getText(v0, 20).toRawUTF8(), p->getCurrentValueAsText().toRawUTF8());
+                        p->setValueNotifyingHost(v0);
+                    }
+                }
+    }
     if (std::getenv("CHECK"))                  /* CHECK=1: the layout's own check (lines through controls, overlaps) */
         for (auto *ch : ed->getChildren())
             if (auto *panel = dynamic_cast<PnyPanel *>(ch)) {
