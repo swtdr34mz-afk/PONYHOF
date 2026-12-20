@@ -58,6 +58,42 @@ int main(int argc, char **argv)
         if (std::fabs(got - 140.0f) > 1.0f)
             return 1;
     }
+    if (std::getenv("LEARN")) {                  /* LEARN=1: the same CC on two channels drives two controls */
+        auto &ml = proc.getMidiLearn();
+        auto &ps = proc.getParameters();
+        int a = -1, b = -1;
+        for (int i = 0; i < ps.size(); i++)
+            if (auto *q = dynamic_cast<juce::AudioProcessorParameterWithID *>(ps[i])) {
+                if (q->paramID == "cutoff") a = i;
+                if (q->paramID == "emph") b = i;
+            }
+        juce::AudioBuffer<float> buf(2, 512);
+        auto send = [&](int ch, int v) {
+            juce::MidiBuffer m;
+            m.addEvent(juce::MidiMessage::controllerEvent(ch, 45, v), 0);
+            buf.clear();
+            proc.processBlock(buf, m);
+            juce::MessageManager::getInstance()->runDispatchLoopUntil(120);
+        };
+        ml.learn(a); send(1, 10);
+        ml.learn(b); send(2, 20);
+        send(1, 127);
+        float va = ps[a]->getValue(), vb = ps[b]->getValue();
+        send(2, 0);
+        float va2 = ps[a]->getValue(), vb2 = ps[b]->getValue();
+        std::printf("learn: ch1 CC45 -> cutoff %.2f, ch2 CC45 -> emphasis %.2f -> %.2f, cutoff stays %.2f\n", va, vb, vb2, va2);
+        juce::ValueTree st("S");
+        ml.save(st, proc);
+        std::printf("saved: %s\n", st.toXmlString().replace("\n", " ").toRawUTF8());
+        juce::ValueTree old("S"), t("SWTDMIDILEARN"), c("CC");   /* an old project: no channel, every channel */
+        c.setProperty("cc", 46, nullptr); c.setProperty("id", "cutoff", nullptr); t.appendChild(c, nullptr); old.appendChild(t, nullptr);
+        ml.load(old, proc);
+        juce::MidiBuffer m; m.addEvent(juce::MidiMessage::controllerEvent(5, 46, 64), 0); buf.clear(); proc.processBlock(buf, m);
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(120);
+        std::printf("old project, CC46 on ch5 -> cutoff %.2f\n", ps[a]->getValue());
+        if (va < 0.99f || std::fabs(va2 - va) > 0.01f || vb2 > 0.01f || ps[a]->getValue() < 0.49f || ps[a]->getValue() > 0.52f)
+            return 1;
+    }
     std::unique_ptr<juce::AudioProcessorEditor> ed(proc.createEditor());
     ed->setSize(PnyPanel::W, PnyPanel::H);
     if (argc > 4)

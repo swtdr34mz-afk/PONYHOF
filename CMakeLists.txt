@@ -121,7 +121,7 @@ if(PNY_SNAPSHOT)
     target_sources(PnyShot PRIVATE tools/snapshot.cpp swtd-remote/SwtdRemote.cpp src/PluginProcessor.cpp src/PluginEditor.cpp src/StudioView.cpp src/PonyParts.cpp src/ui/Look.cpp src/ui/Render.cpp src/ui/P6Parts.cpp
         dsp/Engine.cpp dsp/Params.cpp dsp/Presets.cpp)
     target_include_directories(PnyShot PRIVATE dsp src swtd-remote)
-    target_compile_definitions(PnyShot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_STANDALONE_APPLICATION=1
+    target_compile_definitions(PnyShot PRIVATE JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_STANDALONE_APPLICATION=1
         JucePlugin_Build_Standalone=0)
     target_link_libraries(PnyShot PRIVATE PnyData juce::juce_audio_utils juce::juce_recommended_config_flags)
 endif()
