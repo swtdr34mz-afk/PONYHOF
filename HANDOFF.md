@@ -45,3 +45,7 @@ STUDIO-Ansicht neu belegt (`src/StudioView.cpp`).
 - Zwei Tests (helleres ruhiges Panel, Knöpfe aus 35° schräg, flachere Wippschalter, kurze Schatten) hat er als deutlich schlechter abgelehnt; beide sind zurückgenommen.
 - Stand im PR #1 (Branch first-version) ist der davor: Lichtpool, lange weiche Schatten, cyan LEDs, größeres Metallschild.
 - Vorlage war der Screenshot eines Users (Controllers-Sektion im Poly-D-Stil): sauber, hoher Kontrast, Knöpfe mit deutlich sichtbarer Seitenwand. Nicht kopieren, nur die Wirkung erreichen.
+
+## 22.12.2026: TRIGGER (SINGLE / MULTI / RESET)
+- Parameter `trigger` (am Ende der Liste), Rechtsklick aufs Display oder STUDIO > PLAYER. SINGLE = Verhalten wie bisher (MONO legato, UNISON/PARA schlagen neu an), alte Projekte bleiben darauf.
+- Engine: `Engine::strike()`; RESET fährt die Hüllkurven in 2 ms auf null (Stufe 3), damit nichts klickt. Test „TRIGGER“ in tests/engine_tests.cpp.

@@ -967,7 +967,7 @@ std::vector<Panel::Entry> Panel::entries() const
     switch (page) {
     case P_PROGRAM:
         /* what the OB-6 keeps behind a held button or in its globals, here per program */
-        for (int p : std::initializer_list<int>{P_VOICES, P_PB_RANGE, P_TRANSPOSE, P_VEL_AMP, P_VEL_FLT, P_VCM, P_DRIFT, P_ARP_MODE, P_ARP_OCT, P_DIVIDE,
+        for (int p : std::initializer_list<int>{P_VOICES, P_TRIGGER, P_PB_RANGE, P_TRANSPOSE, P_VEL_AMP, P_VEL_FLT, P_VCM, P_DRIFT, P_ARP_MODE, P_ARP_OCT, P_DIVIDE,
                       P_GATE, P_SWING, P_BPM})
             pe(p);
         break;
@@ -1148,10 +1148,20 @@ void Panel::voiceMenu(juce::Rectangle<int> screen)
     m.addItem(1, "Paraphonic (original, 4 oscillators)", true, md == MD_POLY && vc == VC_PARA4);
     m.addItem(2, "Poly 4 voices", true, md == MD_POLY && vc == VC_POLY4);
     m.addItem(3, "Poly 8 voices", true, md == MD_POLY && vc == VC_POLY8);
+    const int tr = proc.value(P_TRIGGER);
+    m.addSectionHeader("TRIGGER");
+    m.addItem(11, "Single (original: MONO plays legato)", true, tr == TR_SINGLE);
+    m.addItem(12, "Multi (every key starts the contours again)", true, tr == TR_MULTI);
+    m.addItem(13, "Reset (every key starts them from zero)", true, tr == TR_RESET);
     juce::Component::SafePointer<Panel> self(this);
     m.showMenuAsync(juce::PopupMenu::Options().withTargetScreenArea(screen).withMinimumWidth(220), [self](int r) {
         if (!self || r <= 0)
             return;
+        if (r > 10) {
+            self->proc.setValue(P_TRIGGER, r - 11);
+            self->touch(P_TRIGGER);
+            return;
+        }
         self->proc.setValue(P_VOICES, r == 2 ? VC_POLY4 : r == 3 ? VC_POLY8 : VC_PARA4);
         self->proc.setValue(P_MODE, MD_POLY);
         self->touch(P_MODE);

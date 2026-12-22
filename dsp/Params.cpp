@@ -18,6 +18,7 @@ static const char *const FMODE[] = {"Lo", "Hi"};
 static const char *const NOISE[] = {"White", "Pink"};
 static const char *const LFOSH[] = {"Triangle", "Shark", "Sawtooth", "Ramp", "Square", "Wide Pulse", "Narrow Pulse", "Sample & Hold"};
 static const char *const VOICES[] = {"Paraphonic", "Poly 4", "Poly 8"};
+static const char *const TRIGGER[] = {"Single", "Multi", "Reset"};
 static const char *const LFODEST[] = {"Pitch", "Osc 4", "Cutoff", "Emphasis", "Loudness", "Distortion"};
 static const char *const TRANSP[] = {"Down", "Norm", "Up"};
 static const char *const ARPMODE[] = {"Up", "Down", "Up+Down", "Random", "As Played"};
@@ -96,6 +97,7 @@ const ParamDef PARAMS[NPARAM] = {
     B("split_on", "Low Split", 0), {"split_note", "Split Point", 24, 96, 48, K_NOTE, nullptr},
     C("voices", "Voices", NVOICES, VC_PARA4, VOICES),
     B("lfo_sync", "LFO 1 Sync", 0), B("lfo2_sync", "LFO 2 Sync", 0),
+    C("trigger", "Trigger", NTRIGGER, TR_SINGLE, TRIGGER),
 };
 
 const float LFO_SYNC_BEATS[NLFOSYNC] = {16.0f, 8.0f, 4.0f, 2.0f, 1.0f, 2.0f / 3.0f, 0.5f, 1.0f / 3.0f, 0.25f, 1.0f / 6.0f, 0.125f, 1.0f / 16.0f};

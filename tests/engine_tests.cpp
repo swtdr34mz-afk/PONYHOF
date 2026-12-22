@@ -657,6 +657,59 @@ int main()
         CHECK(e->warmUp() == 0.0f, "still warming after 31 s (%f)", e->warmUp());
         delete e;
     }
+    std::printf("TRIGGER: SINGLE is legato in MONO, MULTI strikes again, RESET from zero, in every mode without a jump\n");
+    {
+        auto play = [&](int mode, int vc, int tr, float &before, float &low, float &after) {
+            Program p = init;
+            p.p[P_MODE] = (int16_t)mode;
+            p.p[P_VOICES] = (int16_t)vc;
+            p.p[P_TRIGGER] = (int16_t)tr;
+            p.p[P_AE_DEC] = 40;
+            p.p[P_AE_SUS] = 40;
+            Engine *e = fresh(p);
+            e->noteOn(48, 0.9f);
+            render(*e, 1.5);
+            before = e->ampEnv();
+            e->noteOn(55, 0.9f);
+            low = 1.0f, after = 0.0f;
+            for (int i = 0; i < 100; i++) {
+                Run r = render(*e, 16.0 / SR);
+                CHECK(r.finite, "broken numbers");
+                low = std::min(low, e->ampEnv());
+                after = std::max(after, e->ampEnv());
+            }
+            delete e;
+        };
+        float b, l, a;
+        play(MD_MONO, VC_PARA4, TR_SINGLE, b, l, a);
+        CHECK(std::fabs(a - b) < 0.02f, "SINGLE struck again in MONO: %f -> %f", b, a);
+        for (int md : {MD_MONO, MD_UNI, MD_POLY}) {
+            play(md, VC_PARA4, TR_MULTI, b, l, a);
+            CHECK(a > 0.95f && l > b - 0.05f, "MULTI, mode %d: %f, low %f, high %f", md, b, l, a);
+            play(md, VC_PARA4, TR_RESET, b, l, a);
+            CHECK(a > 0.95f && l < 0.02f, "RESET, mode %d: %f, low %f, high %f", md, b, l, a);
+        }
+        play(MD_UNI, VC_PARA4, TR_SINGLE, b, l, a);
+        CHECK(a > 0.95f, "SINGLE no longer strikes in UNISON (old projects): %f", a);
+        CHECK(init.p[P_TRIGGER] == TR_SINGLE, "INIT is not on SINGLE");
+        for (int vc : {VC_POLY4, VC_POLY8}) {    /* (a chord over and over: every voice reused in its release) */
+            Program p = init;
+            p.p[P_VOICES] = (int16_t)vc;
+            p.p[P_TRIGGER] = TR_RESET;
+            p.p[P_DECAY_SW] = 1;
+            Engine *e = fresh(p);
+            for (int k = 0; k < 12; k++) {
+                for (int n : {48, 55, 60, 64})
+                    e->noteOn(n + k % 3, 0.9f);
+                Run r = render(*e, 0.1);
+                CHECK(r.finite && r.rms > 0.003f && r.peak <= 0.7080f, "poly %d, chord %d: rms %f peak %f", vc, k, r.rms, r.peak);
+                for (int n : {48, 55, 60, 64})
+                    e->noteOff(n + k % 3);
+                render(*e, 0.05);
+            }
+            delete e;
+        }
+    }
     std::printf("every waveform sounds on every oscillator (osc 4's reverse saw too)\n");
     for (int i = 0; i < 4; i++)
         for (int w = 0; w < NWAVE; w++) {

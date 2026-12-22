@@ -304,9 +304,9 @@ void Engine::start(int id, int note, float vel)
             i++;
     act[nAct++] = {id, note, mpe ? noteCh : 0, vel, false, false};
     lastVel = vel;
-    /* UNISON and POLY: one envelope for all, struck again by each new key */
-    if (gateOn && P[P_MODE] != MD_MONO)
-        stF = stA = 1;
+    /* UNISON and POLY: one envelope for all, struck again by each new key; MONO: legato, unless TRIGGER says so */
+    if (gateOn && (P[P_MODE] != MD_MONO || P[P_TRIGGER] != TR_SINGLE))
+        strike();
     keyNew = true;                               /* (for the sharing out: a key just struck) */
     assign();
     keyNew = false;
@@ -460,7 +460,7 @@ void Engine::assign()
         keyNote = act[nAct - 1].note;
         if (!gateOn) {                           /* the first key: the contours start (as below) */
             gateOn = true;
-            stF = stA = 1;
+            strike();
             accent = 0.0f;
             for (int i = 0; i < NOSC; i++)
                 if (P[i < 2 ? P_RST_12 : P_RST_34])
@@ -550,7 +550,7 @@ void Engine::assign()
         keyNote = act[nAct - 1].note;
         if (!gateOn) {                           /* the first key: the contours start */
             gateOn = true;
-            stF = stA = 1;
+            strike();
             accent = 0.0f;
             for (int i = 0; i < NOSC; i++)       /* the gate: the oscillators the mod's switches name, the LFO */
                 if (P[i < 2 ? P_RST_12 : P_RST_34])
@@ -1113,7 +1113,13 @@ void Engine::voiceChunk()
     auto run = [&](float &e, int &st, int a, int d, int s, float tsc) {
         float ta = envTime(a, 0.001f, 10.0f) * tsc, td = envTime(d, 0.004f, 35.0f) * tsc;
         float sus = (float)s / 127.0f;
-        if (st == 1) {
+        if (st == 3) {                           /* (TRIGGER RESET: to zero within 2 ms, no click) */
+            e -= dt / 0.002f;
+            if (e <= 0.0f) {
+                e = 0.0f;
+                st = 1;
+            }
+        } else if (st == 1) {
             e += (1.25f - e) * (1.0f - std::exp(-dt / (ta * 0.9f)));
             if (e >= 1.0f) {
                 e = 1.0f;
