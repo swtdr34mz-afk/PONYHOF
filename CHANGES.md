@@ -5,6 +5,8 @@ Discord post as they are; `[minor]` / `[major]` on a line for a bigger version s
 post), and leave VERSION alone. After the merge into main the release is made by itself (auto-release.yml).
 
 ## Unreleased
+
+## 2.0
 - New: TRIGGER - right click the display (or STUDIO, PLAYER). SINGLE is the original's way (MONO plays legato), MULTI starts the contours again with every key, RESET starts them from zero with every key. Your projects stay on SINGLE and sound as before
 
 ## 1.9
