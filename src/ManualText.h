@@ -74,6 +74,7 @@ static const swtd::ManLine kManual[] = {
     { 'P', "A sound's life after you press a key: Attack (how fast it starts), Decay (how fast it falls), Sustain (the level while you hold the key), Release (how long it fades after you let go).", "" },
     { 'H', "Extras", "" },
     { 'R', "POLY 4 / POLY 8", "Right-click the display: Paraphonic (the original), or true POLY with 4 or 8 voices, each its own filter. PARA brings it back." },
+    { 'R', "TRIGGER", "Same menu: SINGLE (the original: MONO plays legato), MULTI (every key starts the contours again) or RESET (every key starts them from zero)." },
     { 'R', "STUDIO", "Everything on one page, with the settings that are not on the panel: velocity, VCM, drift, the Model D reset mod, voices, bend." },
     { 'R', "WARM-UP", "The first half minute it drifts in tune, as a cold analogue does. Off in GLOBALS if you are in a hurry." },
     { 'R', "Any size", "Drag the window's corner. The size is remembered." },

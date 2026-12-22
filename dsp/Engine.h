@@ -160,7 +160,8 @@ private:
 
     /* the envelopes (filter, loudness) */
     float envF = 0.0f, envA = 0.0f;
-    int stF = 0, stA = 0;                        /* 0 idle/release, 1 attack, 2 decay/sustain */
+    int stF = 0, stA = 0;                        /* 0 idle/release, 1 attack, 2 decay/sustain, 3 down to zero, then 1 */
+    void strike() { stF = stA = P[P_TRIGGER] == TR_RESET ? 3 : 1; }
     bool gateOn = false;
     float lastVel = 1.0f, accent = 0.0f;
     int keyNote = 60;                            /* the note the keyboard control follows */

@@ -107,5 +107,6 @@ static const swtd::TipText kTips[] = {
     { "LOW SPLIT SPLIT", u8"The point. C3 to start." },
     { "SPLIT", u8"The point. C3 to start." },
     { "LOW SPLIT GLIDE ON", u8"Glide on or off." },
+    { "TRIGGER", u8"SINGLE: MONO plays legato. MULTI: every key starts the contours again. RESET: every key starts them from zero." },
     { "GLIDE ON", u8"Glide on or off." },
 };

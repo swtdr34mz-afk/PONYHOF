@@ -883,7 +883,8 @@ void StudioView::build()
         knob(x + 12, Y2 + 130, P(P_VCM), "VCM", AM);
         knob(x + 88, Y2 + 130, P(P_DRIFT), "DRIFT", AM);
         knob(x + 164, Y2 + 130, P(P_PB_RANGE), "BEND", AM);
-        add<SList>(P(P_VOICES), "VOICES", AM)->setBounds((int)x + 12, (int)Y2 + 240, 330, 24);
+        add<SList>(P(P_VOICES), "VOICES", AM)->setBounds((int)x + 12, (int)Y2 + 240, 160, 24);
+        add<SList>(P(P_TRIGGER), "TRIGGER", AM)->setBounds((int)x + 182, (int)Y2 + 240, 160, 24);
     }
     /* ---- SEQ: the step view, in place of the cards */
     seqGrid = add<SeqGrid>(proc);

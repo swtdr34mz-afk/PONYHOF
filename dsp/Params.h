@@ -22,6 +22,9 @@ constexpr int NLFOSYNC = 12;
 extern const float LFO_SYNC_BEATS[NLFOSYNC];
 extern const char *const LFO_SYNC_NAME[NLFOSYNC];
 enum Voices { VC_PARA4, VC_POLY4, VC_POLY8, NVOICES };
+/* SINGLE: as on the original (MONO legato, UNISON and PARA struck again by each key); MULTI: each key strikes, in MONO
+ * too; RESET: each key strikes from zero */
+enum Trigger { TR_SINGLE, TR_MULTI, TR_RESET, NTRIGGER };
 enum LfoDest { LD_PITCH, LD_OSC4, LD_CUTOFF, LD_EMPH, LD_VOLUME, LD_DIST, NLFODEST };
 enum ArpMode { AM_UP, AM_DOWN, AM_UPDOWN, AM_RANDOM, AM_ASSIGN, NARPMODE };
 enum Divide { DV_HALF, DV_QTR, DV_8, DV_8D, DV_8T, DV_16, DV_16T, DV_32, NDIVIDE };
@@ -58,6 +61,7 @@ enum Param {
     P_RST_12, P_RST_34, P_RST_LFO,
     P_LFO_DEST, P_LFO_AMT, P_LFO2_RATE, P_LFO2_SHAPE, P_LFO2_DEST, P_LFO2_AMT, P_SPLIT_ON, P_SPLIT_NOTE, P_VOICES,
     P_LFO_SYNC, P_LFO2_SYNC,   /* the LFOs on the tempo (RATE: a note value) */
+    P_TRIGGER,                 /* what a new key does to the contours */
     NPARAM
 };
 
