@@ -49,3 +49,7 @@ STUDIO-Ansicht neu belegt (`src/StudioView.cpp`).
 ## 22.12.2026: TRIGGER (SINGLE / MULTI / RESET)
 - Parameter `trigger` (am Ende der Liste), Rechtsklick aufs Display oder STUDIO > PLAYER. SINGLE = Verhalten wie bisher (MONO legato, UNISON/PARA schlagen neu an), alte Projekte bleiben darauf.
 - Engine: `Engine::strike()`; RESET fährt die Hüllkurven in 2 ms auf null (Stufe 3), damit nichts klickt. Test „TRIGGER“ in tests/engine_tests.cpp.
+
+## 23.12.2026: Engine-Durchsicht
+- SIGNATURE neu: Nachtritt (PARA), Morgennebel (PARA, Akkorde gleiten), Hufschlag (MONO); alte waren übersteuert. Pegel/Schalter gleiten (Engine `sm[]`, `glide`), Wiederanschlag, Hänger, MPE/Accent in POLY behoben.
+- Zufallstest (6000 Läufe): kein NaN, kein Hänger, Limiter hält.
