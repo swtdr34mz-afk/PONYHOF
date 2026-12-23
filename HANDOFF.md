@@ -51,5 +51,5 @@ STUDIO-Ansicht neu belegt (`src/StudioView.cpp`).
 - Engine: `Engine::strike()`; RESET fährt die Hüllkurven in 2 ms auf null (Stufe 3), damit nichts klickt. Test „TRIGGER“ in tests/engine_tests.cpp.
 
 ## 23.12.2026: Engine-Durchsicht
-- SIG Paraphony entschärft (Schmutz im Einzelton -10 dB -> -29 dB), Pegel/Schalter gleiten (Engine `sm[]`, `glide`), Wiederanschlag, Hänger, MPE/Accent in POLY behoben.
-- Pad (~-17 dB) und Bass (~-8 dB, absichtlich heiß) unverändert. Zufallstest (6000 Läufe): kein NaN, kein Hänger, Limiter hält.
+- SIGNATURE neu: Nachtritt (PARA), Morgennebel (PARA, Akkorde gleiten), Hufschlag (MONO); alte waren übersteuert. Pegel/Schalter gleiten (Engine `sm[]`, `glide`), Wiederanschlag, Hänger, MPE/Accent in POLY behoben.
+- Zufallstest (6000 Läufe): kein NaN, kein Hänger, Limiter hält.

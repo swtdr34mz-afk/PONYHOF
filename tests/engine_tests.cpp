@@ -350,7 +350,7 @@ int main()
             }
     }
 
-    std::printf("SIG Paraphony: a single note stays clean, on each oscillator\n");
+    std::printf("the SIGNATURE poly: a single note stays clean, on each oscillator\n");
     {
         /* (dirt: what is left of the note after the same note at a quarter of the mixer's level is taken out) */
         auto one = [&](Program p, int osc, int note) {
@@ -380,6 +380,19 @@ int main()
                 double dirt = 10.0 * std::log10((aa - ab * ab / bb) / aa + 1e-12);
                 CHECK(dirt < -24.0, "osc %d note %d: dirt only %.0f dB down", osc + 1, note, dirt);
             }
+    }
+
+    std::printf("SIGNATURE: poly and pad paraphonic, the bass mono; no shrill highs, chords under the limiter\n");
+    for (int k = 1; k <= 3; k++) {
+        const Program &p = FACTORY[k];
+        CHECK(p.p[P_VOICES] == VC_PARA4 && p.p[P_MODE] == (k == 3 ? MD_MONO : MD_POLY), "%s: mode", p.name);
+        Engine *e = fresh(p);
+        CHECK(render(*e, 0.5).rms < 1e-4f, "%s sounds by itself", p.name);
+        for (int n : {60, 63, 67, 70})
+            e->noteOn(n, 1.0f);
+        Run r = render(*e, 3.0);
+        CHECK(r.peak > 0.15f && r.peak < 0.69f, "%s: peak %f", p.name, r.peak);
+        delete e;
     }
 
     std::printf("the same key struck again (pedal down; a DAW's overlap): every strike sounds, PARA, MONO and POLY\n");

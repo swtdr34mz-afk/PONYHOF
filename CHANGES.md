@@ -5,7 +5,7 @@ Discord post as they are; `[minor]` / `[major]` on a line for a bigger version s
 post), and leave VERSION alone. After the merge into main the release is made by itself (auto-release.yml).
 
 ## Unreleased
-- SIG Paraphony cleaned up: single notes were badly overdriven and sounded scratchy; the mixer now feeds the filter cleanly, the distortion is off
+- Three new SIGNATURE sounds: Nachtritt (a dark paraphonic pluck for chords and lines), Morgennebel (a paraphonic pad whose chords glide into each other) and Hufschlag (a deep mono bass that slides when played legato). They replace the old ones, one of which overdrove badly on single notes
 - The same key struck again always sounds: with the pedal down, or when a DAW's repeated notes overlap (strikes went missing in MONO, UNISON, PARA and POLY)
 - PARA: a line played legato hands over at once, two notes no longer growl on together after each change
 - No more zipper noise or pops: mixer, VOLUME, DISTORTION, HI/LO, chorus I/II, mod wheel and velocity all glide to their new value
