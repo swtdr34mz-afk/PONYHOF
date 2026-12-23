@@ -5,6 +5,9 @@ Discord post as they are; `[minor]` / `[major]` on a line for a bigger version s
 post), and leave VERSION alone. After the merge into main the release is made by itself (auto-release.yml).
 
 ## Unreleased
+- STUDIO, SEQ view: TEMPO, GATE and SWING right above the steps, with SEQ PLAY and the note value, so a pattern is edited and timed in one place
+- The SEQ view shows the tempo that is really running, also when it comes from the host
+- SEQ view: the note names and the help line are brighter and easy to read
 
 ## 2.0
 - New: TRIGGER - right click the display (or STUDIO, PLAYER). SINGLE is the original's way (MONO plays legato), MULTI starts the contours again with every key, RESET starts them from zero with every key. Your projects stay on SINGLE and sound as before

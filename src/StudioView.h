@@ -38,6 +38,5 @@ private:
     juce::Image backdrop;
     float backdropScale = 0.0f;
     bool seqMode = false;
-    size_t nHeader = 0;
-    Part *seqGrid = nullptr;
+    size_t nHeader = 0, nCards = 0;      /* (parts: the header, the cards, the SEQ view) */
 };

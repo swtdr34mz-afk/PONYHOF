@@ -49,3 +49,7 @@ STUDIO-Ansicht neu belegt (`src/StudioView.cpp`).
 ## 22.12.2026: TRIGGER (SINGLE / MULTI / RESET)
 - Parameter `trigger` (am Ende der Liste), Rechtsklick aufs Display oder STUDIO > PLAYER. SINGLE = Verhalten wie bisher (MONO legato, UNISON/PARA schlagen neu an), alte Projekte bleiben darauf.
 - Engine: `Engine::strike()`; RESET fährt die Hüllkurven in 2 ms auf null (Stufe 3), damit nichts klickt. Test „TRIGGER“ in tests/engine_tests.cpp.
+
+## 24.12.2026: SEQ-Ansicht
+
+TEMPO, GATE, SWING, SEQ PLAY und VALUE stehen über den Steps (StudioView::build, Teile ab `nCards`), daneben das laufende Tempo (`TempoNow`). Offen aus demselben Nutzerwunsch: Phaser-Delay im Geist des Ensoniq DP/4+, erst besprechen (Wochenplan 5.1.2027).
