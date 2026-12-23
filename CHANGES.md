@@ -9,6 +9,15 @@ post), and leave VERSION alone. After the merge into main the release is made by
 - The SEQ view shows the tempo that is really running, also when it comes from the host
 - SEQ view: the note names and the help line are brighter and easy to read
 
+## 2.1
+- Three new SIGNATURE sounds: Nachtritt (a dark paraphonic pluck for chords and lines), Morgennebel (a paraphonic pad whose chords glide into each other) and Hufschlag (the classic three-saw Moog bass: mono, the filter almost shut and torn open by the contour, sliding when played legato). They replace the old ones, one of which overdrove badly on single notes
+- The same key struck again always sounds: with the pedal down, or when a DAW's repeated notes overlap (strikes went missing in MONO, UNISON, PARA and POLY)
+- PARA: a line played legato hands over at once, two notes no longer growl on together after each change
+- No more zipper noise or pops: mixer, VOLUME, DISTORTION, HI/LO, chorus I/II, mod wheel and velocity all glide to their new value
+- POLY 4 / 8: each note bends on its own with MPE, and the sequencer's ACCENT works
+- ARP: switched on with keys held it takes them; no notes left playing after the sequencer or a preset change
+- No hanging note with AUTO DAMP off and the sustain pedal, or after the host stops the audio
+
 ## 2.0
 - New: TRIGGER - right click the display (or STUDIO, PLAYER). SINGLE is the original's way (MONO plays legato), MULTI starts the contours again with every key, RESET starts them from zero with every key. Your projects stay on SINGLE and sound as before
 

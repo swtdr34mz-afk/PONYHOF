@@ -132,6 +132,7 @@ private:
         float vel;
         bool sus;
         bool ring;                               /* (let go with AUTO DAMP off: it rings on until a new key or the last) */
+        double t;                                /* when it was struck, seconds */
     };
 
     Program prog;
@@ -174,8 +175,12 @@ private:
     float fs[4] = {};
     float fb = 0.0f;                             /* EXT IN: the output a sample ago */
     HalfBand hbL, hbR;
-    float sm[8] = {};                            /* smoothed: cutoff (oct), reso, mix gains... */
+    /* what the knobs, the wheel and the velocity set, glided over a few ms (a value a block would step: zipper) */
+    enum { SM_O1, SM_O2, SM_O3, SM_O4, SM_NOISE, SM_EXT, SM_AMP, SM_DRIVE, SM_DLVL, SM_DON, SM_MIX, SM_OMOD, SM_FMOD, SM_HP,
+           SM_KEYCUT, NSM };
+    float sm[NSM] = {};
     bool smOk = false;
+    float volSm = -1.0f, choLo = 0.0f, choHi = 0.0f, choSame = 0.0f;   /* (the same after the voices: VOLUME, the chorus's sweep) */
     /* the distortion's and the output's */
     float dTone = 0.0f, dcL = 0, dcR = 0, dcxL = 0, dcxR = 0, dcK = 0.999f;
     float limG = 1.0f, limK = 0.001f, limA = 0.03f, meterLvl = 0.0f;
@@ -224,12 +229,13 @@ private:
     void polyAssign();
     static constexpr int NSUB = 9, BASSV = 8;   /* (8 poly voices, and LOW SPLIT's mono bass) */
     Engine *sub[NSUB] = {};                      /* (the poly voices; made in prepare, never on the audio thread) */
-    int subId[NSUB], subNote[NSUB];
+    int subId[NSUB], subNote[NSUB], subCh[NSUB] = {};
     uint32_t subAge[NSUB] = {}, subRel[NSUB] = {};
     bool isVoice = false;
     float mxHp = 0.0f, mxCouple = 0.0005f;   /* (the mixer's coupling) */
     float cutSm = 0.0f, kSm = 0.0f;
-    bool smCut = false, smKnob = false, keyNew = false;
+    bool smCut = false, smKnob = false, keyNew = false, lineOff = false;   /* (lineOff: a key let go as the line moved on) */
+    double now = 0.0;                             /* seconds since switched on (when keys were struck) */
     float knCut = 0.0f, knEm = 0.0f;              /* (the CUTOFF and EMPHASIS knobs, glided) */
     float warm = 0.0f, warmDet[NOSC] = {}, warmT = 0.0f;   /* (the warm-up: 1 just switched on .. 0 in tune) */
     int voiceIdx = 0, polyN = 0;

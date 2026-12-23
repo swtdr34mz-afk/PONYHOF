@@ -121,6 +121,7 @@ void Engine::prepare(double sampleRate)
             subNote[v] = -1;
         }
     }
+    panic();                                     /* (the host stopped or changed its rate: a key's note-off may be lost) */
     sr = (float)sampleRate;
     sr2 = 2.0f * sr;
     mxCouple = 1.0f - std::exp(-2.0f * PI * 10.0f / sr2);   /* (the mixer AC coupled about 10 Hz) */
@@ -162,6 +163,13 @@ void Engine::setProgram(const Program &p)
     prog.p[P_SEQ_PLAY] = 0;
     rec = false;
     seqTrans = 0;
+    if (!P[P_ARP_ON]) {                          /* (the arp follows the program: off, its notes and its latch go) */
+        stop(K_ARP);
+        arpN = 0;
+        arpI = arpPlaying = -1;
+        arpLatched = false;
+    } else
+        arpRebuild();                            /* (on: what is held now, not what was held the last time) */
     assign();
 }
 void Engine::setParam(int p, int v)
@@ -178,10 +186,15 @@ void Engine::setParam(int p, int v)
     if (p == P_ARP_ON && old != prog.p[p] && !prog.p[p]) {
         stop(K_ARP);
         arpN = 0;
-        arpI = -1;
+        arpI = arpPlaying = -1;
         arpLatched = false;
         for (int i = 0; i < nKeys; i++)
             start(keys[i], keys[i], keyVel[i]);
+    }
+    if (p == P_ARP_ON && old != prog.p[p] && prog.p[p] && nKeys > 0 && !playing) {   /* (the keys held: the arp takes them) */
+        nAct = 0;
+        assign();
+        arpRebuild();
     }
 }
 
@@ -213,8 +226,12 @@ void Engine::key(int note, float vel, bool down)
         if (keys[i] == note)
             at = i;
     if (down) {
-        if (at >= 0)
+        if (at >= 0) {                           /* (a DAW's repeated note, the new one before the old one's off: struck again) */
+            keyVel[at] = vel;
+            if (!P[P_ARP_ON] && !rec)
+                start(note, note, vel);
             return;
+        }
         bool wasHeld = nKeys > 0;
         if (playing && rec) {                    /* RECORD held while it plays: a key transposes (C3 as recorded) */
             seqTrans = note - 60;
@@ -254,8 +271,10 @@ void Engine::key(int note, float vel, bool down)
         }
         start(note, note, vel);
     } else {
-        if (at < 0)
+        if (at < 0) {
+            stop(note);                          /* (more keys than the list holds: it must still end) */
             return;
+        }
         for (int i = at; i < nKeys - 1; i++) {
             keys[i] = keys[i + 1];
             keyVel[i] = keyVel[i + 1];
@@ -281,8 +300,10 @@ void Engine::key(int note, float vel, bool down)
 
 void Engine::start(int id, int note, float vel)
 {
+    bool again = false;
     for (int i = 0; i < nAct; i++)
         if (act[i].id == id) {                   /* (struck again: to the end, as the newest) */
+            again = true;
             for (int j = i; j < nAct - 1; j++)
                 act[j] = act[j + 1];
             nAct--;
@@ -302,10 +323,17 @@ void Engine::start(int id, int note, float vel)
             nAct--;
         } else
             i++;
-    act[nAct++] = {id, note, mpe ? noteCh : 0, vel, false, false};
+    act[nAct++] = {id, note, mpe ? noteCh : 0, vel, false, false, now};
     lastVel = vel;
+    if (again && !isVoice && polyN > 0)          /* POLY: its own voice strikes again (the pedal down, a repeated note) */
+        for (int v = 0; v < NSUB; v++)
+            if (subId[v] == id && sub[v] != nullptr) {
+                sub[v]->noteOff(subNote[v]);
+                subId[v] = -1;
+                subRel[v] = 0;                   /* (first in line for the note coming now) */
+            }
     /* UNISON and POLY: one envelope for all, struck again by each new key; MONO: legato, unless TRIGGER says so */
-    if (gateOn && (P[P_MODE] != MD_MONO || P[P_TRIGGER] != TR_SINGLE))
+    if (gateOn && (again || P[P_MODE] != MD_MONO || P[P_TRIGGER] != TR_SINGLE))
         strike();
     keyNew = true;                               /* (for the sharing out: a key just struck) */
     assign();
@@ -327,12 +355,19 @@ void Engine::stop(int id)
                 act[i].ring = true;              /* (AUTO DAMP off: it rings on while others are held) */
                 return;
             }
+            /* a line played legato: the next key already down, just now, clearly after this one. The old note ends at
+               once, as on the original (two notes at a time in one hot mixer and filter growl); a chord's keys were
+               struck together, or long ago, and get AUTO DAMP's breath */
+            lineOff = false;
+            for (int j = 0; j < nAct; j++)
+                lineOff |= j != i && !act[j].sus && !act[j].ring && act[j].t - act[i].t > 0.040 && now - act[j].t < 0.300;
             for (int j = i; j < nAct - 1; j++)
                 act[j] = act[j + 1];
             nAct--;
             if (!others)
                 nAct = 0;                        /* (the last key: the ringing ones into the release with it) */
             assign();
+            lineOff = false;
             return;
         }
 }
@@ -407,7 +442,7 @@ void Engine::assign()
             /* (a key let go: silenced after a breath, 80 ms, not at once. A chord is never let go of in one instant;
                its keys come up a few ms apart, and damped one by one only the last would ring out. Let go within the
                breath, they all go into the release together. The arp's steps: at once) */
-            o.dampT = o.fromKey ? 0.080f : 0.0f;
+            o.dampT = o.fromKey && !lineOff ? 0.080f : 0.0f;
             if (o.dampT <= 0.0f) {
                 o.gt = 0.0f;
                 o.dampT = -1.0f;
@@ -581,6 +616,11 @@ void Engine::sustain(bool on)
                 any = true;
             } else
                 i++;
+        bool held = false;
+        for (int i = 0; i < nAct; i++)
+            held |= !act[i].ring;
+        if (any && !held)
+            nAct = 0;                            /* (AUTO DAMP off: the last key gone, the ringing ones go with it) */
         if (any)
             assign();
         if (arpLatched) {
@@ -637,11 +677,25 @@ void Engine::panic()
 {
     allOff();
     envF = envA = 0.0f;
+    stF = stA = 0;
     for (auto &o : O) {
         o.o.clear();
-        o.g = o.gt = 0.0f;
+        o.g = 0.0f;
+        o.gt = &o == &O[3] && !P[P_O4_KEY] ? 1.0f : 0.0f;   /* (oscillator 4 off the keyboard is always there) */
         o.note = -1;
+        o.dampT = -1.0f;
+        if (!std::isfinite(o.pitch))
+            o.pitch = o.target = 60.0f;
     }
+    for (auto *v : sub)                          /* (the poly voices too, their filters and all) */
+        if (v != nullptr)
+            v->panic();
+    for (float &x : pink)
+        x = 0.0f;
+    mxHp = dTone = busEnv = 0.0f;
+    dcL = dcR = dcxL = dcxR = hfL = hfE = hallHp = meterLvl = 0.0f;
+    smCut = smKnob = false;
+    volSm = -1.0f;
     std::memset(fs, 0, sizeof fs);
     fb = 0.0f;
     hbL = HalfBand();
@@ -702,6 +756,8 @@ void Engine::seqPlay(bool on)
         seqStopAll();
         pStep = -1;
         seqTrans = 0;
+        if (P[P_ARP_ON])                         /* (keys let go while it played: the arp must not go on with them) */
+            arpRebuild();
     }
 }
 void Engine::seqRecord(bool on)
@@ -954,6 +1010,7 @@ void Engine::chunk()
         warm = std::max(0.0f, warm - (float)CH / sr / 30.0f);
         warmT += (float)CH / sr;
     }
+    now += (double)CH / sr;
     if (!isVoice) {
         int nv = P[P_VOICES] == VC_POLY8 ? 8 : P[P_VOICES] == VC_POLY4 ? 4 : 0;
         if (nv != polyN) {                       /* (switched: the old voices let go, the held notes go round again) */
@@ -997,6 +1054,10 @@ void Engine::polyChunk()
         e.hostPlaying = hostPlaying;
         e.hostBpm = hostBpm;
         e.pos = pos;
+        e.now = now;
+        e.accent = accent;                       /* (the sequencer's accent) */
+        for (auto &o : e.O)                      /* (MPE: each note its own bend) */
+            o.mbend = mpe && subCh[v] ? chBend[subCh[v]] : 0.0f;
         e.voiceChunk();
         for (int s = 0; s < CH; s++)
             sum[s] += e.outL[s];
@@ -1052,6 +1113,7 @@ void Engine::polyAssign()
         sub[BASSV]->noteOn(act[lo].note, act[lo].vel);
         subId[BASSV] = act[lo].id;
         subNote[BASSV] = act[lo].note;
+        subCh[BASSV] = act[lo].ch;
     }
     int up[NACT], nu = 0;                        /* (the keys the poly voices play: all, or those over the split) */
     for (int i = 0; i < nAct; i++)
@@ -1089,6 +1151,7 @@ void Engine::polyAssign()
         sub[best]->noteOn(a.note, a.vel);
         subId[best] = a.id;
         subNote[best] = a.note;
+        subCh[best] = a.ch;
         subAge[best] = ++ageN;
     }
 }
@@ -1220,14 +1283,22 @@ void Engine::voiceChunk()
     }
     knCut += ((float)P[P_CUTOFF] - knCut) * knA;
     knEm += ((float)P[P_EMPH] - knEm) * knA;
-    float cutOct = knCut * (10.0f / 1023.0f) + vcm[NOSC].cutoff + trk * ((float)keyNote - 60.0f) / 12.0f +
-                   (float)P[P_VEL_FLT] / 127.0f * (vel - 0.7f) * 2.0f + accent * 0.6f;
+    /* (from here on: glided over about 4 ms; from silence, straight there) */
+    const bool snap = !smOk || (eA0 < 1e-4f && eF0 < 1e-4f);
+    const float smA = snap ? 1.0f : 1.0f - std::exp(-dt / 0.004f);
+    float sm0[NSM], smD[NSM];
+    auto glide = [&](int i, float to) {
+        sm0[i] = snap ? to : sm[i];
+        sm[i] = snap ? to : sm[i] + (to - sm[i]) * smA;
+        smD[i] = (sm[i] - sm0[i]) / (float)(CH * 2);
+    };
+    glide(SM_KEYCUT, trk * ((float)keyNote - 60.0f) / 12.0f + (float)P[P_VEL_FLT] / 127.0f * (vel - 0.7f) * 2.0f + accent * 0.6f);
+    float cutOct = knCut * (10.0f / 1023.0f) + vcm[NOSC].cutoff + sm[SM_KEYCUT];
     cutOct += dst[LD_CUTOFF] * 4.0f;
     float contour = (float)P[P_CONTOUR] / 127.0f * 5.0f;
     /* the emphasis as measured on a Moog ladder (KONSEQUENT 73: 4.6 * r^0.8); the cutoff shapes the loop further below */
     const float rEm = knEm / 127.0f;
     float k = clampf(4.6f * std::pow(rEm, 0.8f) * (1.0f + 0.04f * rEm) + vcm[NOSC].reso * 0.3f + dst[LD_EMPH] * 2.0f, 0.0f, 5.2f);
-    bool hp = P[P_FMODE] == 1;
 
     /* the mixer's gains (the panel's 0..10: a curve, 5 about a quarter) */
     /* (as on KONSEQUENT 73's Moog mixer: 5 about half, past it the ladder's input is driven, a Model D's trick) */
@@ -1242,8 +1313,21 @@ void Engine::voiceChunk()
     /* the distortion */
     bool dOn = P[P_DIST_ON];
     float drive = 1.0f + 30.0f * std::pow(clampf((float)P[P_DIST] / 127.0f + dst[LD_DIST] * 0.5f, 0.0f, 1.0f), 2.0f);
-    float dNorm = 1.0f / tanhA(std::min(drive * 0.5f, 3.0f));
     float dLvl = 2.0f * (float)P[P_DIST_LEVEL] / 127.0f;
+    for (int i = 0; i < NOSC; i++)
+        glide(SM_O1 + i, gO[i]);
+    glide(SM_NOISE, gN);
+    glide(SM_EXT, gE);
+    glide(SM_AMP, aAmt);
+    glide(SM_DRIVE, drive);
+    glide(SM_DLVL, dLvl);
+    glide(SM_DON, dOn ? 1.0f : 0.0f);
+    glide(SM_MIX, mix);
+    glide(SM_OMOD, oscModOn);
+    glide(SM_FMOD, fltModOn);
+    glide(SM_HP, P[P_FMODE] == 1 ? 1.0f : 0.0f);
+    smOk = true;
+    const bool dRun = sm0[SM_DON] > 0.001f || sm[SM_DON] > 0.001f, oMod = sm0[SM_OMOD] > 1e-5f || sm[SM_OMOD] > 1e-5f;
     float dHz = 600.0f * std::pow(30.0f, (float)P[P_DIST_TONE] / 127.0f);
     float dK = 1.0f - std::exp(-2.0f * PI * dHz / sr2);
 
@@ -1278,6 +1362,8 @@ void Engine::voiceChunk()
     for (int s = 0; s < N2; s++) {
         eA += eAstep;
         eF += eFstep;
+        const float sf = (float)(s + 1);
+        auto at = [&](int i) { return sm0[i] + smD[i] * sf; };
         /* noise */
         float wn = rndF(noiseSeed);
         float noise = wn;
@@ -1294,16 +1380,17 @@ void Engine::voiceChunk()
         O[3].reset = false;
         float srcA = aOsc ? o4 : eF;
         float srcB = bNoise ? noise : lfoOut;
-        float mod = (1.0f - mix) * srcA + mix * srcB;
-        float pm = oscModOn > 0.0f ? fexp2(mod * oscModOn * (4.0f / 12.0f)) : 1.0f;
+        const float mx = at(SM_MIX);
+        float mod = (1.0f - mx) * srcA + mx * srcB;
+        float pm = oMod ? fexp2(mod * at(SM_OMOD) * (4.0f / 12.0f)) : 1.0f;
         float x = 0.0f;
         for (int i = 0; i < 3; i++) {
             float y = O[i].o.tick(tab, O[i].w, clampf(inc[i] * pm, 0.0f, 0.45f), O[i].reset ? 0.0f : -1.0f, wr, wd);
             O[i].reset = false;
-            x += y * gO[i] * (gStart[i] + gStep[i] * (float)s);
+            x += y * at(SM_O1 + i) * (gStart[i] + gStep[i] * (float)s);
         }
-        x += o4 * gO[3] * (gStart[3] + gStep[3] * (float)s);
-        x += noise * gN + fb * gE;
+        x += o4 * at(SM_O4) * (gStart[3] + gStep[3] * (float)s);
+        x += noise * at(SM_NOISE) + fb * at(SM_EXT);
         /* the mixer: AC coupled, linear at playing levels, a soft and slightly lopsided limit when driven hot */
         mxHp += (x - mxHp) * mxCouple;
         x -= mxHp;
@@ -1311,7 +1398,7 @@ void Engine::voiceChunk()
         float drv = x * 0.42f + 2e-5f * wn;   /* (the circuit's own hiss: what starts it singing) */
         m2 = std::max(m2, std::fabs(drv));
         /* the ladder: four one-poles (zero-delay), the feedback solved, the input stage saturating */
-        float oct = (cut0 + cutStep * (float)(s + 1)) + contour * eF + (fltModOn > 0.0f ? mod * fltModOn * 2.5f : 0.0f);
+        float oct = (cut0 + cutStep * (float)(s + 1)) + contour * eF + mod * at(SM_FMOD) * 2.5f;
         const float kk = k0 + kStep * (float)(s + 1);
         float fc = clampf(20.0f * fexp2(oct), 10.0f, 0.42f * sr2);
         float g = tanW(PI * fc / sr2);
@@ -1332,15 +1419,19 @@ void Engine::voiceChunk()
             yy[st] = y;
             y0 = st == 0 ? tanhA(y * 1.15f) * (1.0f / 1.15f) : y;   /* (the first stage's transistors: their own warmth) */
         }
-        float out = hp ? (u - 4.0f * yy[0] + 6.0f * yy[1] - 4.0f * yy[2] + yy[3]) : yy[3];
+        const float hpM = at(SM_HP);
+        float out = yy[3];
+        if (hpM > 0.0f)                          /* (HI: the switch a quick crossfade, no pop) */
+            out += hpM * (u - 4.0f * yy[0] + 6.0f * yy[1] - 4.0f * yy[2]);
         /* the VCA */
-        out *= eA * aAmt * 1.18f;   /* (the ladder after the Moog values: its level made up) */
+        out *= eA * at(SM_AMP) * 1.18f;   /* (the ladder after the Moog values: its level made up) */
         fb = out;
         /* DISTORTION */
-        if (dOn) {
-            float d = tanhA(out * drive * 0.5f) * dNorm;
+        if (dRun) {
+            const float dr = at(SM_DRIVE) * 0.5f;
+            float d = tanhA(out * dr) / tanhA(std::min(dr, 3.0f));
             dTone += (d - dTone) * dK;
-            out = dTone * dLvl;
+            out += at(SM_DON) * (dTone * at(SM_DLVL) - out);
         }
         outBuf[s] = out;
     }
@@ -1378,6 +1469,17 @@ void Engine::fxChunk()
         return lp;
     };
     float volG = std::pow((float)P[P_VOLUME] / 127.0f, 2.0f) * 1.4f * exV;
+    if (volSm < 0.0f) {
+        volSm = volG;
+        choLo = cLo;
+        choHi = cHi;
+    }
+    const float volK = 1.0f - std::exp(-1.0f / (0.006f * sr)), choK = 1.0f - std::exp(-1.0f / (0.030f * sr));
+    if (!cOn && choMix < 0.001f) {               /* (off: the next time on starts from an empty line, not an old bit of sound) */
+        choL.clear();
+        choIn[0] = choIn[1] = 0.0f;
+        std::memset(choOut, 0, sizeof choOut);
+    }
     /* the HALL: a vast, slowly moving tank (DECAY 0.8 .. 30 s, TONE its damping), the lows kept out of it */
     hallMix += ((P[P_HALL_ON] ? (float)P[P_HALL_MIX] / 127.0f : 0.0f) - hallMix) * 0.05f;
     float t60 = 0.8f * std::pow(37.5f, (float)P[P_HALL_DECAY] / 127.0f);
@@ -1393,8 +1495,11 @@ void Engine::fxChunk()
             choPh += cHz / sr;
             choPh -= std::floor(choPh);
             float tri = choPh < 0.5f ? 4.0f * choPh - 1.0f : 3.0f - 4.0f * choPh;
-            float mid = 0.5f * (cLo + cHi), dep = 0.5f * (cHi - cLo);
-            float dL = mid + dep * tri, dR = cm == 3 ? dL : mid - dep * tri;
+            choLo += (cLo - choLo) * choK;       /* (I, II, both: the sweep moves over, it doesn't jump) */
+            choHi += (cHi - choHi) * choK;
+            choSame += ((cm == 3 ? 1.0f : 0.0f) - choSame) * choK;
+            float mid = 0.5f * (choLo + choHi), dep = 0.5f * (choHi - choLo);
+            float dL = mid + dep * tri, dR = mid - dep * tri * (1.0f - 2.0f * choSame);
             float w[2] = {choL.read(dL * sr), choL.read(dR * sr)};
             for (int k = 0; k < 2; k++)
                 w[k] = lp12(w[k], choOut[k]);
@@ -1412,8 +1517,9 @@ void Engine::fxChunk()
             l = l * dry + yl * hallMix * 1.1f;
             r = r * dry + yr * hallMix * 1.1f;
         }
-        l *= volG;
-        r *= volG;
+        volSm += (volG - volSm) * volK;
+        l *= volSm;
+        r *= volSm;
         /* the output stage: DC out, a guard against shrill highs, a broken number to silence, the limiter at -3 dBFS */
         float yl = l - dcxL + dcK * dcL;
         dcxL = l;
@@ -1438,7 +1544,6 @@ void Engine::fxChunk()
     }
     if (!std::isfinite(outL[0]) || !std::isfinite(outR[CH - 1]) || !std::isfinite(envA)) {
         panic();
-        dcL = dcR = dcxL = dcxR = hfL = hfE = dTone = hallHp = 0.0f;
         choIn[0] = choIn[1] = 0.0f;
         std::memset(choOut, 0, sizeof choOut);
         std::memset(outL, 0, sizeof outL);
