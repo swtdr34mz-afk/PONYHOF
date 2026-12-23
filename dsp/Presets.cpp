@@ -37,11 +37,10 @@ std::vector<Def> defs()
         {"SIG Paraphony",
          {{P_MODE, MD_POLY}, {P_O1_WAVE, WF_SAW}, {P_O2_WAVE, WF_SAW}, {P_O3_WAVE, WF_SHARK}, {P_O4_WAVE, WF_WIDE},
           {P_O2_FREQ, 6}, {P_O3_FREQ, -5}, {P_O4_FREQ, 3},
-          {P_O1_VOL, 108}, {P_O2_VOL, 104}, {P_O3_VOL, 100}, {P_O4_VOL, 96},
+          {P_O1_VOL, 60}, {P_O2_VOL, 60}, {P_O3_VOL, 68}, {P_O4_VOL, 52}, {P_VOLUME, 127},
           {P_CUTOFF, 470}, {P_EMPH, 38}, {P_CONTOUR, 74}, {P_KB1, 1},
           {P_FE_ATT, 46}, {P_FE_DEC, 78}, {P_FE_SUS, 52}, {P_DECAY_SW, 1},
           {P_AE_ATT, 22}, {P_AE_DEC, 90}, {P_AE_SUS, 116},
-          {P_DIST, 22}, {P_DIST_TONE, 80}, {P_DIST_LEVEL, 66}, {P_DIST_ON, 1},
           {P_CHO_ON, 1}, {P_CHO1, 1}, {P_CHO2, 0}, {P_GLIDE, 18}, {P_GLIDE_ON, 1}, {P_VEL_FLT, 40}, {P_VCM, 70}, {P_DRIFT, 40}}},
         /* PAD: unison wide and slow, the LFO breathing in the filter, chorus I+II's shimmer off, II on */
         {"SIG Weidezaun Pad",

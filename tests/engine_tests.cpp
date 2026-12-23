@@ -350,6 +350,211 @@ int main()
             }
     }
 
+    std::printf("SIG Paraphony: a single note stays clean, on each oscillator\n");
+    {
+        /* (dirt: what is left of the note after the same note at a quarter of the mixer's level is taken out) */
+        auto one = [&](Program p, int osc, int note) {
+            p.p[P_CHO_ON] = p.p[P_VCM] = p.p[P_DRIFT] = 0;
+            Engine *e = fresh(p);
+            e->rrNext = osc;
+            e->noteOn(note, 0.9f);
+            std::vector<float> L(48000), R(48000);
+            for (int d = 0; d < 48000; d += 48)
+                e->render(L.data() + d, R.data() + d, 48);
+            delete e;
+            return L;
+        };
+        for (int osc = 0; osc < 4; osc++)
+            for (int note : {48, 60, 72}) {
+                Program p = FACTORY[1], q = p;
+                for (int v : {P_O1_VOL, P_O2_VOL, P_O3_VOL, P_O4_VOL})
+                    q.p[v] = (int16_t)(p.p[v] / 4);
+                q.p[P_DIST_ON] = 0;
+                auto a = one(p, osc, note), b = one(q, osc, note);
+                double ab = 0, bb = 0, aa = 0;
+                for (size_t i = 200; i < a.size(); i++) {
+                    ab += a[i] * b[i];
+                    bb += b[i] * b[i];
+                    aa += a[i] * a[i];
+                }
+                double dirt = 10.0 * std::log10((aa - ab * ab / bb) / aa + 1e-12);
+                CHECK(dirt < -24.0, "osc %d note %d: dirt only %.0f dB down", osc + 1, note, dirt);
+            }
+    }
+
+    std::printf("the same key struck again (pedal down; a DAW's overlap): every strike sounds, PARA, MONO and POLY\n");
+    for (int vc : {VC_PARA4, VC_POLY4, VC_POLY8})
+        for (int mode : {MD_MONO, MD_UNI, MD_POLY})
+            for (int pedal : {0, 1}) {
+                Program p = init;
+                p.p[P_MODE] = (int16_t)mode;
+                p.p[P_VOICES] = (int16_t)vc;
+                p.p[P_AE_SUS] = 0;
+                p.p[P_AE_DEC] = 50;
+                Engine *e = fresh(p);
+                render(*e, 0.05);
+                e->sustain(pedal != 0);
+                for (int k = 0; k < 4; k++) {
+                    if (k && pedal)
+                        e->noteOff(60);
+                    e->noteOn(60, 0.8f);
+                    if (k && !pedal)
+                        e->noteOff(60);
+                    Run hit = render(*e, 0.05);
+                    render(*e, 0.6);
+                    Run rest = render(*e, 0.05);
+                    CHECK(hit.rms > 0.01f && rest.rms < hit.rms * 0.2f, "voices %d mode %d pedal %d strike %d: %f then %f", vc, mode, pedal,
+                          k + 1, hit.rms, rest.rms);
+                }
+                delete e;
+            }
+
+    std::printf("AUTO DAMP off, the pedal and the last key up: nothing hangs\n");
+    {
+        Program p = init;
+        p.p[P_AUTODAMP] = 0;
+        Engine *e = fresh(p);
+        e->noteOn(60, 0.8f);
+        e->noteOn(64, 0.8f);
+        render(*e, 0.1);
+        e->noteOff(64);
+        e->sustain(true);
+        e->noteOff(60);
+        e->sustain(false);
+        render(*e, 0.5);
+        Run r = render(*e, 0.1);
+        CHECK(r.rms < 1e-4f, "rms %f", r.rms);
+        delete e;
+    }
+
+    std::printf("a line played legato hands over at once, two notes don't growl on together\n");
+    {
+        Engine *e = fresh(init);
+        e->noteOn(60, 0.8f);
+        render(*e, 0.3);
+        e->noteOn(62, 0.8f);
+        render(*e, 0.03);
+        e->noteOff(60);
+        render(*e, 0.01);
+        int on = 0;
+        for (int i = 0; i < 4; i++)
+            on += e->oscGate(i) > 0.05f;
+        CHECK(on == 1, "%d oscillators sound", on);
+        delete e;
+    }
+
+    std::printf("ARP switched on with keys held takes them; prepare leaves no key behind\n");
+    {
+        Engine *e = fresh(init);
+        for (int n : {60, 64, 67})
+            e->noteOn(n, 0.8f);
+        render(*e, 0.1);
+        e->setParam(P_ARP_ON, 1);
+        render(*e, 0.3);
+        int on = 0;
+        for (int i = 0; i < 4; i++)
+            on += e->oscGate(i) > 0.5f;
+        CHECK(on <= 1, "%d oscillators: the chord stands", on);
+        e->setParam(P_ARP_ON, 0);
+        e->prepare(48000.0);
+        render(*e, 0.3);
+        CHECK(render(*e, 0.1).rms < 1e-4f, "a note hangs after prepare");
+        delete e;
+    }
+
+    std::printf("ARP: keys let go while the sequencer plays are gone when it stops\n");
+    {
+        Program p = init;
+        p.p[P_ARP_ON] = 1;
+        Engine *e = fresh(p);
+        e->noteOn(60, 0.8f);
+        render(*e, 0.3);
+        e->seqPlay(true);
+        render(*e, 0.1);
+        e->noteOff(60);
+        e->seqPlay(false);
+        render(*e, 0.5);
+        CHECK(render(*e, 0.5).rms < 1e-4f, "the arp plays on with no key");
+        delete e;
+    }
+
+    std::printf("knobs, switches and velocities that change in steps make no zipper noise\n");
+    {
+        auto hf = [](Engine &e, std::vector<float> &v, double sec) {
+            (void)v;
+            int n = (int)(48000 * sec);
+            std::vector<float> L((size_t)n), R((size_t)n);
+            for (int d = 0; d < n; d += 256)
+                e.render(L.data() + d, R.data() + d, std::min(256, n - d));
+            v.insert(v.end(), L.begin(), L.end());
+        };
+        struct T { int par, a, b; };
+        for (T t : {T{P_O1_VOL, 20, 120}, T{P_VOLUME, 30, 120}, T{P_DIST, 0, 110}, T{P_DIST_LEVEL, 20, 120}, T{P_DIST_ON, 0, 1},
+                    T{P_FMODE, 0, 1}, T{P_CHO2, 0, 1}}) {
+            Program p = init;
+            p.p[P_VCM] = p.p[P_DRIFT] = p.p[P_CONTOUR] = 0;
+            for (int w : {P_O1_WAVE, P_O2_WAVE, P_O3_WAVE, P_O4_WAVE})
+                p.p[w] = WF_TRI;
+            p.p[P_CUTOFF] = 450;
+            p.p[P_CHO_ON] = t.par == P_CHO2;
+            p.p[P_DIST_ON] = t.par == P_DIST || t.par == P_DIST_LEVEL;
+            p.p[t.par] = (int16_t)t.a;
+            Engine *e = fresh(p);
+            e->noteOn(48, 0.9f);
+            render(*e, 0.6);
+            std::vector<float> v;
+            hf(*e, v, 0.05);
+            for (int k = 1; k <= 12; k++) {
+                e->setParam(t.par, t.a + (t.b - t.a) * k / 12);
+                hf(*e, v, 0.0107);
+            }
+            double c = std::exp(-2.0 * M_PI * 9000.0 / 48000.0), h[4] = {}, x[4] = {}, top = 0;
+            for (size_t i = 0; i < v.size(); i++) {
+                double y = v[i];
+                for (int s = 0; s < 4; s++) {
+                    double o = c * (h[s] + y - x[s]);
+                    x[s] = y;
+                    h[s] = o;
+                    y = o;
+                }
+                if (i > 200)
+                    top = std::max(top, std::fabs(y));
+            }
+            double db = 20.0 * std::log10(top + 1e-12);
+            CHECK(db < -85.0, "%s: %.0f dB of steps", PARAMS[t.par].id, db);
+            delete e;
+        }
+    }
+
+    std::printf("MPE: each POLY note bends on its own\n");
+    {
+        Program p = init;
+        p.p[P_VOICES] = VC_POLY4;
+        p.p[P_VCM] = p.p[P_DRIFT] = 0;
+        auto cross = [&](float b) {
+            Engine *e = fresh(p);
+            e->setMpe(true);
+            e->noteChannel(2);
+            e->noteOn(60, 0.8f);
+            e->mpeBend(2, b);
+            render(*e, 0.2);
+            std::vector<float> L(48000), R(48000);
+            for (int d = 0; d < 48000; d += 48)
+                e->render(L.data() + d, R.data() + d, 48);
+            delete e;
+            int n = 0;
+            float lp = 0, was = 0;
+            for (float x : L) {
+                lp += (x - lp) * 0.02f;
+                n += was <= 0.0f && lp > 0.0f;
+                was = lp;
+            }
+            return n;
+        };
+        int a = cross(0.0f), b = cross(0.25f);   /* (12 of 48 semitones: an octave) */
+        CHECK(b > a * 1.8 && b < a * 2.2, "%d Hz bent to %d", a, b);
+    }
+
     std::printf("emphasis at the top rings by itself (self-oscillation)\n");
     {
         Program p = init;

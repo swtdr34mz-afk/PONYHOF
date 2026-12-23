@@ -5,6 +5,13 @@ Discord post as they are; `[minor]` / `[major]` on a line for a bigger version s
 post), and leave VERSION alone. After the merge into main the release is made by itself (auto-release.yml).
 
 ## Unreleased
+- SIG Paraphony cleaned up: single notes were badly overdriven and sounded scratchy; the mixer now feeds the filter cleanly, the distortion is off
+- The same key struck again always sounds: with the pedal down, or when a DAW's repeated notes overlap (strikes went missing in MONO, UNISON, PARA and POLY)
+- PARA: a line played legato hands over at once, two notes no longer growl on together after each change
+- No more zipper noise or pops: mixer, VOLUME, DISTORTION, HI/LO, chorus I/II, mod wheel and velocity all glide to their new value
+- POLY 4 / 8: each note bends on its own with MPE, and the sequencer's ACCENT works
+- ARP: switched on with keys held it takes them; no notes left playing after the sequencer or a preset change
+- No hanging note with AUTO DAMP off and the sustain pedal, or after the host stops the audio
 
 ## 2.0
 - New: TRIGGER - right click the display (or STUDIO, PLAYER). SINGLE is the original's way (MONO plays legato), MULTI starts the contours again with every key, RESET starts them from zero with every key. Your projects stay on SINGLE and sound as before
