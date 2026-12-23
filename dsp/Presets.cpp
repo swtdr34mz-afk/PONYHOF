@@ -61,21 +61,21 @@ std::vector<Def> defs()
           {P_LFO2_DEST, LD_VOLUME}, {P_LFO2_SHAPE, LS_SHARK}, {P_LFO2_RATE, 23}, {P_LFO2_AMT, 7},
           {P_CHO_ON, 1}, {P_CHO1, 0}, {P_CHO2, 1}, {P_HALL_ON, 1}, {P_HALL_MIX, 52}, {P_HALL_DECAY, 74}, {P_HALL_TONE, 40},
           {P_GLIDE_ON, 1}, {P_GLIDE, 78}, {P_VOLUME, 124}, {P_VEL_FLT, 30}, {P_VCM, 80}, {P_DRIFT, 60}}},
-        /* BASS (MONO): a deep triangle an octave down for the floor, two saws drifting against each other above it, a
-           short contour for the knock, a little distortion for small speakers. Every oscillator starts with the gate,
-           so each hit is the same; played legato it slides */
+        /* BASS (MONO): the Minimoog's own recipe. Saws at 16', 16' and 32' a few cents apart and left to run free, so no
+           two notes are the same; the filter almost shut, the contour tearing it open and falling back (a hair of
+           attack: the "wow"); the mixer warm; a little of the output fed back into it (EXT IN), the old headphone
+           trick; no effects. Harder keys bark, legato slides without a new attack */
         {"SIG Hufschlag",
          {{P_MODE, MD_MONO}, {P_VOICES, VC_PARA4},
-          {P_O1_WAVE, WF_SAW}, {P_O2_WAVE, WF_SAW}, {P_O3_WAVE, WF_TRI}, {P_O4_WAVE, WF_SQUARE},
+          {P_O1_WAVE, WF_SAW}, {P_O2_WAVE, WF_SAW}, {P_O3_WAVE, WF_SAW}, {P_O4_WAVE, WF_SQUARE},
           {P_O1_RANGE, RG_16}, {P_O2_RANGE, RG_16}, {P_O3_RANGE, RG_32}, {P_O4_RANGE, RG_16},
-          {P_O2_FREQ, 9}, {P_O4_FREQ, -5},
-          {P_O1_VOL, 62}, {P_O2_VOL, 58}, {P_O3_VOL, 60}, {P_O4_VOL, 36},
-          {P_CUTOFF, 325}, {P_EMPH, 36}, {P_CONTOUR, 84}, {P_KB1, 1},
-          {P_FE_ATT, 0}, {P_FE_DEC, 66}, {P_FE_SUS, 30}, {P_DECAY_SW, 1},
-          {P_AE_ATT, 4}, {P_AE_DEC, 50}, {P_AE_SUS, 100},
-          {P_DIST, 24}, {P_DIST_TONE, 58}, {P_DIST_LEVEL, 62}, {P_DIST_ON, 1},
-          {P_RST_12, 1}, {P_RST_34, 1},
-          {P_GLIDE_ON, 1}, {P_GLIDE, 58}, {P_VOLUME, 112}, {P_VEL_AMP, 24}, {P_VEL_FLT, 50}, {P_VCM, 50}, {P_DRIFT, 20}}},
+          {P_O2_FREQ, 7}, {P_O3_FREQ, -4}, {P_O4_FREQ, 0},
+          {P_O1_VOL, 84}, {P_O2_VOL, 78}, {P_O3_VOL, 70}, {P_O4_VOL, 44},
+          {P_EXT_ON, 1}, {P_EXT_VOL, 50},
+          {P_CUTOFF, 245}, {P_EMPH, 56}, {P_CONTOUR, 118}, {P_KB1, 1},
+          {P_FE_ATT, 20}, {P_FE_DEC, 65}, {P_FE_SUS, 40}, {P_DECAY_SW, 1},
+          {P_AE_ATT, 6}, {P_AE_DEC, 56}, {P_AE_SUS, 116},
+          {P_GLIDE_ON, 1}, {P_GLIDE, 56}, {P_VOLUME, 104}, {P_VEL_AMP, 20}, {P_VEL_FLT, 50}, {P_VCM, 70}, {P_DRIFT, 40}}},
     };
 }
 const std::vector<Program> &factory()
