@@ -18,8 +18,8 @@ Bild: `cmake -B build -DPNY_SNAPSHOT=ON && cmake --build build --target PnyShot`
 STUDIO-Ansicht neu belegt (`src/StudioView.cpp`).
 
 **Offen / nächste Schritte:**
-- Repo PONYHOF auf GitHub: Claude-App braucht Zugriff (Tom), dann Abläufe auf main, Arbeits-Branch, PR mit `hold`.
-- Tom: Klang testen (Chorus gegen Juno-Ohr, Ladder, Modi), GUI ansehen.
+- Repo PONYHOF auf GitHub: Claude-App braucht Zugriff (swtdr34mz), dann Abläufe auf main, Arbeits-Branch, PR mit `hold`.
+- swtdr34mz: Klang testen (Chorus gegen Juno-Ohr, Ladder, Modi), GUI ansehen.
 - Manual (content.py), Homepage-Karte, Tooltips (TipsText.h, ManualText.h noch vom OB-6), MPC-Version offen.
 - Sequencer-Bedienung ist vereinfacht (32 Schritte, 4 Seiten à 8, REC/REST/TIE/ACCENT); Ratchets/Pattern-Bänke fehlen.
 
