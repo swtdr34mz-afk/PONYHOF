@@ -639,13 +639,13 @@ public:
                 if (code != f5::PN_TIE) {
                     static const char *nm[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
                     const int n = code - 2;
-                    dotText(g, String(nm[n % 12]) + String(n / 12 - 2), bar.withHeight(14.0f).translated(0.0f, -15.0f), 9.0f, CY, Justification::centred, false);
+                    dotText(g, String(nm[n % 12]) + String(n / 12 - 2), bar.withHeight(14.0f).translated(0.0f, -15.0f), 9.0f, CY, Justification::centred);
                 } else
-                    dotText(g, "TIE", bar.withHeight(14.0f).translated(0.0f, -15.0f), 9.0f, PU, Justification::centred, false);
+                    dotText(g, "TIE", bar.withHeight(14.0f).translated(0.0f, -15.0f), 9.0f, PU, Justification::centred);
             }
         }
         dotText(g, "DRAG A BAR: ITS NOTE  -  CLICK AN EMPTY STEP: C3 THERE  -  CLICK A NUMBER: THE END  -  RIGHT CLICK: ACCENT",
-                getLocalBounds().toFloat().removeFromBottom(18.0f), 10.0f, CY.withAlpha(0.6f), Justification::centred, false);
+                getLocalBounds().toFloat().removeFromBottom(18.0f), 10.0f, CY, Justification::centred);
     }
     juce::Rectangle<float> barOf(juce::Rectangle<float> c, int k, int code) const
     {
@@ -713,6 +713,28 @@ private:
     uint32_t hash = 0;
     int dragStep = -1, dragSlot = 0, dragCode = 0;
     float dragY = 0.0f;
+};
+
+/* the tempo that really runs: the TEMPO knob's, or the host's / the MIDI clock's while those lead */
+class TempoNow : public StudioView::Part
+{
+public:
+    TempoNow(PnyProcessor &p) : proc(p) {}
+    void poll() override
+    {
+        const int b = (int)std::lround(proc.bpmNow.load()), t = proc.value(f5::P_BPM);
+        if (b != bpm || t != knob) { bpm = b; knob = t; repaint(); }
+    }
+    void paint(juce::Graphics &g) override
+    {
+        auto r = getLocalBounds().toFloat();
+        dotText(g, juce::String(bpm) + " BPM", r.removeFromTop(28.0f), 18.0f, AM, juce::Justification::centredLeft);
+        dotText(g, bpm == knob ? "RUNNING TEMPO" : "TEMPO FROM SYNC", r.removeFromTop(14.0f), 10.0f, CY, juce::Justification::centredLeft);
+    }
+
+private:
+    PnyProcessor &proc;
+    int bpm = 120, knob = 120;
 };
 
 template <class T, class... A> T *StudioView::add(A &&...a)
@@ -886,17 +908,26 @@ void StudioView::build()
         add<SList>(P(P_VOICES), "VOICES", AM)->setBounds((int)x + 12, (int)Y2 + 240, 160, 24);
         add<SList>(P(P_TRIGGER), "TRIGGER", AM)->setBounds((int)x + 182, (int)Y2 + 240, 160, 24);
     }
-    /* ---- SEQ: the step view, in place of the cards */
-    seqGrid = add<SeqGrid>(proc);
-    seqGrid->setBounds(18, 90, W - 36, H - 110);
-    seqGrid->setVisible(false);
+    /* ---- SEQ: the step view, in place of the cards; above the steps what a pattern is edited with */
+    nCards = parts.size();
+    {
+        const float x = 622, y = 116;
+        tog(x, y + 28, 120, P(P_SEQ_PLAY), "SEQ PLAY", AM);
+        add<SList>(P(P_DIVIDE), "VALUE", AM)->setBounds((int)x + 140, (int)y + 28, 256, 24);
+        knob(x + 416, y, P(P_BPM), "TEMPO", AM);
+        knob(x + 492, y, P(P_GATE), "GATE", AM);
+        knob(x + 568, y, P(P_SWING), "SWING", AM);
+        add<TempoNow>(proc)->setBounds((int)x + 664, (int)y + 20, 180, 44);
+    }
+    add<SeqGrid>(proc)->setBounds(18, 184, W - 36, H - 204);
+    setSeq(false);
 }
 
 void StudioView::setSeq(bool on)
 {
     seqMode = on;
     for (size_t i = nHeader; i < parts.size(); i++)
-        parts[i]->setVisible(on ? parts[i].get() == seqGrid : parts[i].get() != seqGrid);
+        parts[i]->setVisible(on == (i >= nCards));
     repaint();
 }
 

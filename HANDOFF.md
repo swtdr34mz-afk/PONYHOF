@@ -53,3 +53,7 @@ STUDIO-Ansicht neu belegt (`src/StudioView.cpp`).
 ## 23.12.2026: Engine-Durchsicht
 - SIGNATURE neu: Nachtritt (PARA), Morgennebel (PARA, Akkorde gleiten), Hufschlag (MONO); alte waren übersteuert. Pegel/Schalter gleiten (Engine `sm[]`, `glide`), Wiederanschlag, Hänger, MPE/Accent in POLY behoben.
 - Zufallstest (6000 Läufe): kein NaN, kein Hänger, Limiter hält.
+
+## 24.12.2026: SEQ-Ansicht
+
+TEMPO, GATE, SWING, SEQ PLAY und VALUE stehen über den Steps (StudioView::build, Teile ab `nCards`), daneben das laufende Tempo (`TempoNow`). Offen aus demselben Nutzerwunsch: Phaser-Delay im Geist des Ensoniq DP/4+, erst besprechen (Wochenplan 5.1.2027).

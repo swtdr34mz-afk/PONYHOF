@@ -5,6 +5,9 @@ Discord post as they are; `[minor]` / `[major]` on a line for a bigger version s
 post), and leave VERSION alone. After the merge into main the release is made by itself (auto-release.yml).
 
 ## Unreleased
+- STUDIO, SEQ view: TEMPO, GATE and SWING right above the steps, with SEQ PLAY and the note value, so a pattern is edited and timed in one place
+- The SEQ view shows the tempo that is really running, also when it comes from the host
+- SEQ view: the note names and the help line are brighter and easy to read
 
 ## 2.1
 - Three new SIGNATURE sounds: Nachtritt (a dark paraphonic pluck for chords and lines), Morgennebel (a paraphonic pad whose chords glide into each other) and Hufschlag (the classic three-saw Moog bass: mono, the filter almost shut and torn open by the contour, sliding when played legato). They replace the old ones, one of which overdrove badly on single notes
