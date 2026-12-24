@@ -1236,7 +1236,7 @@ void Engine::voiceChunk()
     float bendS = bendV * (float)P[P_PB_RANGE];
     float base = (float)(P[P_TRANSPOSE] - 1) * 12.0f + tuneSemis;
     float tuneK = (float)P[P_TUNE] * 0.01f;      /* (TUNE: oscillator 4 only with OSC 4 CONTROL on) */
-    const int rng[NOSC] = {P[P_O1_RANGE], P[P_O2_RANGE], P[P_O3_RANGE], P[P_O4_RANGE]};
+    const int rng[NOSC] = {(int)P[P_O1_RANGE], (int)P[P_O2_RANGE], (int)P[P_O3_RANGE], (int)P[P_O4_RANGE]};
     const int wav[NOSC] = {P[P_O1_WAVE], P[P_O2_WAVE], P[P_O3_WAVE], P[P_O4_WAVE]};
     const float frq[NOSC] = {0.0f, P[P_O2_FREQ] * 0.01f, P[P_O3_FREQ] * 0.01f, P[P_O4_FREQ] * 0.01f};
     float drAmt = (float)P[P_DRIFT] / 127.0f;
