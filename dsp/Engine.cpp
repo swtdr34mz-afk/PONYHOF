@@ -92,7 +92,7 @@ void setWave(OWave &w, int wf)
 /* ------------------------------------------------------------------- setup --- */
 Engine::Engine()
 {
-    programInit(prog);
+    { Program p; programInit(p); prog = p; };
     tab = blepTables();
     std::memset(keys, 0, sizeof keys);
     for (int i = 0; i < NOSC; i++)
@@ -172,12 +172,12 @@ void Engine::setProgram(const Program &p)
         arpRebuild();                            /* (on: what is held now, not what was held the last time) */
     assign();
 }
-void Engine::setParam(int p, int v)
+void Engine::setParam(int p, float v)
 {
     if (p < 0 || p >= NPARAM)
         return;
-    int old = prog.p[p];
-    prog.p[p] = (int16_t)clampf((float)v, (float)PARAMS[p].lo, (float)PARAMS[p].hi);
+    const float old = prog.p[p];
+    prog.set(p, clampf(v, (float)PARAMS[p].lo, (float)PARAMS[p].hi));
     if ((p == P_MODE || p == P_O4_KEY) && old != prog.p[p]) {
         for (auto &o : O)
             o.id = -1;
@@ -860,7 +860,7 @@ void Engine::clockChunk()
     float dt = (float)CH / sr;
     bpmCur = hostSync ? (float)hostBpm : (float)P[P_BPM];
     pos += (double)(dt * bpmCur / 60.0f);
-    double x = pos * DIV_SPB[P[P_DIVIDE]];
+    double x = pos * DIV_SPB[(int)P[P_DIVIDE]];
     /* SWING: of each pair of steps the first longer (0: even, 100: three quarters) */
     double sw = 0.5 + 0.25 * (double)P[P_SWING] / 100.0;
     {
@@ -999,7 +999,7 @@ void Engine::seqStepNext()
 
 /* ------------------------------------------------------------------ the sound --- */
 /* a knob's time, the panel's taper: lo at 0, hi at 10, logarithmic */
-float Engine::envTime(int v, float lo, float hi) const
+float Engine::envTime(float v, float lo, float hi) const
 {
     return lo * std::pow(hi / lo, clampf((float)v / 127.0f, 0.0f, 1.0f));
 }
@@ -1173,7 +1173,7 @@ void Engine::voiceChunk()
     }
 
     /* the contours (attack towards 1.25, cut at 1; decay to the sustain; release: the decay's time with DECAY on) */
-    auto run = [&](float &e, int &st, int a, int d, int s, float tsc) {
+    auto run = [&](float &e, int &st, float a, float d, float s, float tsc) {
         float ta = envTime(a, 0.001f, 10.0f) * tsc, td = envTime(d, 0.004f, 35.0f) * tsc;
         float sus = (float)s / 127.0f;
         if (st == 3) {                           /* (TRIGGER RESET: to zero within 2 ms, no click) */
@@ -1227,8 +1227,8 @@ void Engine::voiceChunk()
     lfo2Out = lfoShape(lfo2Ph, pp, P[P_LFO2_SHAPE], 1);
     /* where the two LFOs go (each its own destination and amount, -1 .. 1) */
     float dst[NLFODEST] = {0, 0, 0, 0, 0, 0};
-    dst[P[P_LFO_DEST]] += lfoOut * (float)P[P_LFO_AMT] / 64.0f;
-    dst[P[P_LFO2_DEST]] += lfo2Out * (float)P[P_LFO2_AMT] / 64.0f;
+    dst[(int)P[P_LFO_DEST]] += lfoOut * (float)P[P_LFO_AMT] / 64.0f;
+    dst[(int)P[P_LFO2_DEST]] += lfo2Out * (float)P[P_LFO2_AMT] / 64.0f;
 
     /* the oscillators' pitch, gates, waveforms */
     float glideTau = envTime(P[P_GLIDE], 0.002f, 6.0f) * 0.4f;
@@ -1236,8 +1236,8 @@ void Engine::voiceChunk()
     float bendS = bendV * (float)P[P_PB_RANGE];
     float base = (float)(P[P_TRANSPOSE] - 1) * 12.0f + tuneSemis;
     float tuneK = (float)P[P_TUNE] * 0.01f;      /* (TUNE: oscillator 4 only with OSC 4 CONTROL on) */
-    const int rng[NOSC] = {P[P_O1_RANGE], P[P_O2_RANGE], P[P_O3_RANGE], P[P_O4_RANGE]};
-    const int wav[NOSC] = {P[P_O1_WAVE], P[P_O2_WAVE], P[P_O3_WAVE], P[P_O4_WAVE]};
+    const int rng[NOSC] = {(int)P[P_O1_RANGE], (int)P[P_O2_RANGE], (int)P[P_O3_RANGE], (int)P[P_O4_RANGE]};
+    const int wav[NOSC] = {(int)P[P_O1_WAVE], (int)P[P_O2_WAVE], (int)P[P_O3_WAVE], (int)P[P_O4_WAVE]};
     const float frq[NOSC] = {0.0f, P[P_O2_FREQ] * 0.01f, P[P_O3_FREQ] * 0.01f, P[P_O4_FREQ] * 0.01f};
     float drAmt = (float)P[P_DRIFT] / 127.0f;
     float semis[NOSC];
