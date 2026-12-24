@@ -33,6 +33,23 @@ namespace f5
 {
 constexpr int NOSC = 4, CH = 16, NKEYS = 32, NACT = 24;
 
+/* the program as it sounds: a knob on its way (swtd::Glide) is between two steps. (Program's own p: whole numbers) */
+struct Live : Program {
+    float p[NPARAM];
+    Live &operator=(const Program &o)
+    {
+        static_cast<Program &>(*this) = o;
+        for (int i = 0; i < NPARAM; i++)
+            p[i] = o.p[i];
+        return *this;
+    }
+    void set(int i, float v)
+    {
+        p[i] = v;
+        Program::p[i] = (int16_t)(v < 0.0f ? v - 0.5f : v + 0.5f);
+    }
+};
+
 class Engine
 {
 public:
@@ -43,7 +60,7 @@ public:
     void prepare(double sampleRate);
     void setProgram(const Program &p);
     const Program &program() const { return prog; }
-    void setParam(int p, int v);
+    void setParam(int p, float v);
     void setVoices(int) {}
     void setQuality(int q) { quality = q ? 1 : 0; }
     void startWarmUp() { warm = 1.0f; }
@@ -135,8 +152,8 @@ private:
         double t;                                /* when it was struck, seconds */
     };
 
-    Program prog;
-    const int16_t *P = prog.p;
+    Live prog;
+    const float *P = prog.p;
     Osc O[NOSC];
     Act act[NACT];
     int nAct = 0;
@@ -239,6 +256,6 @@ private:
     float knCut = 0.0f, knEm = 0.0f;              /* (the CUTOFF and EMPHASIS knobs, glided) */
     float warm = 0.0f, warmDet[NOSC] = {}, warmT = 0.0f;   /* (the warm-up: 1 just switched on .. 0 in tune) */
     int voiceIdx = 0, polyN = 0;
-    float envTime(int v, float lo, float hi) const;
+    float envTime(float v, float lo, float hi) const;
 };
 } // namespace f5
