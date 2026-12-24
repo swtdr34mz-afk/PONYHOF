@@ -5,6 +5,8 @@ Discord post as they are; `[minor]` / `[major]` on a line for a bigger version s
 post), and leave VERSION alone. After the merge into main the release is made by itself (auto-release.yml).
 
 ## Unreleased
+- Windows: the open window needs less CPU while knobs move, by automation or MIDI. It looks the same as before. <!-- no-announce -->
+- While you drag the window's corner the panel is only stretched, and drawn sharp again the moment you stop. <!-- no-announce -->
 
 ## 2.1
 - Three new SIGNATURE sounds: Nachtritt (a dark paraphonic pluck for chords and lines), Morgennebel (a paraphonic pad whose chords glide into each other) and Hufschlag (the classic three-saw Moog bass: mono, the filter almost shut and torn open by the contour, sliding when played legato). They replace the old ones, one of which overdrove badly on single notes
