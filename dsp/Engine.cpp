@@ -1356,6 +1356,20 @@ void Engine::voiceChunk()
     const float cut0 = cutSm, cutStep = (cutOct - cutSm) / (float)N2, k0 = kSm, kStep = (k - kSm) / (float)N2;
     cutSm = cutOct;
     kSm = k;
+    /* a poly voice nobody plays, its contour down at zero, sleeps: the LFOs, the drift and the knobs above go on, so it
+       wakes in step with the others, but no sound is worked out (POLY 8 cost its eight voices in silence too) */
+    if (isVoice) {
+        asleep = gateOn || stA != 0 || eA0 > 0.0f || envA > 0.0f ? 0 : std::min(asleep + 1, 1000);
+        if (asleep > 8) {
+            for (int i = 0; i < NOSC; i++) {
+                float p = O[i].o.ph + inc[i] * (float)N2;
+                O[i].o.ph = p - std::floor(p);
+            }
+            std::memset(outL, 0, sizeof outL);
+            fb = 0.0f;
+            return;
+        }
+    }
     float eA = eA0, eF = eF0;
     float outBuf[CH * 2];
     float m2 = 0.0f;
@@ -1562,6 +1576,14 @@ void Engine::render(float *L, float *R, int n)
         R[i] = outR[gpos];
         gpos++;
     }
+}
+
+int Engine::voicesAsleep() const
+{
+    int n = 0;
+    for (int v = 0; v < polyN; v++)
+        n += sub[v] != nullptr && sub[v]->asleep > 8;
+    return n;
 }
 
 int Engine::voicesSounding() const
