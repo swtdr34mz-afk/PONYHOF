@@ -5,6 +5,8 @@ Discord post as they are; `[minor]` / `[major]` on a line for a bigger version s
 post), and leave VERSION alone. After the merge into main the release is made by itself (auto-release.yml).
 
 ## Unreleased
+
+## 2.5
 - POLY 8: the voices nobody plays no longer cost CPU. Eight voices used to be calculated in silence too. <!-- no-announce -->
 
 ## 2.4
