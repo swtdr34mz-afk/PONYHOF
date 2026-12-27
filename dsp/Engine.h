@@ -112,6 +112,7 @@ public:
 
     /* for the editor and the tests */
     int voicesSounding() const;
+    int voicesAsleep() const;                    /* the poly voices that cost nothing now (for the tests) */
     float voiceLevel(int i) const { return i >= 0 && i < NOSC ? O[i].g * envA : 0.0f; }
     int oscNote(int i) const { return i >= 0 && i < NOSC ? O[i].note : -1; }
     float oscPitch(int i) const { return i >= 0 && i < NOSC ? O[i].pitch : 0.0f; }
@@ -248,6 +249,7 @@ private:
     Engine *sub[NSUB] = {};                      /* (the poly voices; made in prepare, never on the audio thread) */
     int subId[NSUB], subNote[NSUB], subCh[NSUB] = {};
     uint32_t subAge[NSUB] = {}, subRel[NSUB] = {};
+    int asleep = 0;                              /* a poly voice: the chunks it has been silent (past a few it is not worked out) */
     bool isVoice = false;
     float mxHp = 0.0f, mxCouple = 0.0005f;   /* (the mixer's coupling) */
     float cutSm = 0.0f, kSm = 0.0f;

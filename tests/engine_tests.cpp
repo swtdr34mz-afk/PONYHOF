@@ -946,6 +946,36 @@ int main()
             CHECK(r.finite && r.rms > 0.003f, "osc %d wave %s: rms %f", i + 1, WAVE_NAME[w], r.rms);
             delete e;
         }
+    std::printf("POLY 8: silent voices sleep, and wake as if they had never slept\n");
+    {
+        Program p = init;
+        p.p[P_VOICES] = VC_POLY8;
+        Engine *e = fresh(p);
+        render(*e, 0.5);
+        CHECK(e->voicesAsleep() == 8, "nothing plays: %d of 8 voices sleep", e->voicesAsleep());
+        e->noteOn(60, 0.9f), e->noteOn(64, 0.9f), e->noteOn(67, 0.9f);
+        Run r = render(*e, 0.4);
+        CHECK(e->voicesAsleep() == 5 && r.rms > 0.003f, "a chord of three: %d sleep, rms %f", e->voicesAsleep(), r.rms);
+        e->noteOff(60), e->noteOff(64), e->noteOff(67);
+        render(*e, 40.0);
+        CHECK(e->voicesAsleep() == 8, "let go: %d of 8 voices sleep", e->voicesAsleep());
+        /* a knob turned while they sleep is where it belongs when they wake: the same level as from a fresh engine
+           (one oscillator: with four, how they meet decides the level) */
+        Program q = p;
+        for (int k : {(int)P_O2_ON, (int)P_O3_ON, (int)P_O4_ON}) q.p[k] = 0, e->setParam(k, 0);
+        q.p[P_O1_ON] = 1, e->setParam(P_O1_ON, 1);
+        q.p[P_CUTOFF] = PARAMS[P_CUTOFF].lo + (PARAMS[P_CUTOFF].hi - PARAMS[P_CUTOFF].lo) / 3;
+        e->setParam(P_CUTOFF, q.p[P_CUTOFF]);
+        render(*e, 1.0);
+        Engine *g = fresh(q);
+        render(*g, 1.0);
+        for (Engine *x : {e, g}) x->noteOn(48, 0.9f);
+        const float a = render(*e, 0.5).rms, b = render(*g, 0.5).rms;
+        std::printf("  after sleeping %.4f, fresh %.4f\n", a, b);
+        CHECK(std::fabs(20.0f * std::log10(a / b)) < 2.0f, "after sleeping: %.4f, fresh: %.4f", a, b);
+        delete e;
+        delete g;
+    }
     std::printf(fails ? "\n%d FAILED\n" : "\nall passed\n", fails);
 
     return fails ? 1 : 0;

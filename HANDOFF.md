@@ -57,3 +57,4 @@ STUDIO-Ansicht neu belegt (`src/StudioView.cpp`).
 ## 24.12.2026: SEQ-Ansicht
 
 TEMPO, GATE, SWING, SEQ PLAY und VALUE stehen über den Steps (StudioView::build, Teile ab `nCards`), daneben das laufende Tempo (`TempoNow`). Offen aus demselben Nutzerwunsch: Phaser-Delay im Geist des Ensoniq DP/4+, erst besprechen (Wochenplan 5.1.2027).
+- POLY 8: a voice without a gate and with its contour at zero sleeps after 8 chunks (`asleep` in `voiceChunk`); LFOs, drift, knobs and the oscillators' phases go on, so it wakes in step.
