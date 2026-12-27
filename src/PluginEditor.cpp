@@ -271,10 +271,23 @@ public:
         }
         p6p::drawButtonLight(g, cap(), lit, down || ps.sunk, isMouseOver());   /* (its body is in the panel's picture) */
     }
+    /* the key and a little around it - but never a neighbour's share: between two keys the nearer one takes the click
+       (keys that stand close reached over each other, the right one won) */
     bool hitTest(int x, int y) override
     {
-        return cap().expanded(5.0f, 5.0f).contains((float)x, (float)y);
+        const juce::Point<float> p((float)x, (float)y);
+        if (!cap().expanded(5.0f, 5.0f).contains(p))
+            return false;
+        const float mine = away(p);
+        if (mine <= 0.0f || getParentComponent() == nullptr)
+            return true;
+        for (auto *c : getParentComponent()->getChildren())
+            if (auto *b = dynamic_cast<Btn *>(c); b != nullptr && b != this && b->isVisible())
+                if (b->away(p + (getPosition() - b->getPosition()).toFloat()) < mine)
+                    return false;
+        return true;
     }
+    float away(juce::Point<float> p) const { return cap().getConstrainedPoint(p).getDistanceFrom(p); }   /* from the key's edge */
     void poll() override
     {
         bool l = isOn ? isOn() : false;
