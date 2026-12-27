@@ -79,6 +79,30 @@ jobs:
       - name: run
         run: build-tests/engine_tests
 
+  # the plugin standard, measured on the real plugin: INIT, silence, state, window, every knob's gesture and right click,
+  # no key's click area on its neighbour's
+  standard:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - name: dependencies
+        uses: swtdr34mz-afk/swtd-common/.github/actions/apt@stable
+        with:
+          packages: ${{ env.LINUX_DEPS }} xvfb
+      - name: quick build (pull requests; a release is built as always)
+        if: github.event_name == 'pull_request'
+        uses: swtdr34mz-afk/swtd-common/.github/actions/quick@stable
+      - name: build
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DSWTD_STANDARD=ON $QUICK && cmake --build build --target StandardTest --parallel 4
+      - name: keep what was compiled
+        if: github.event_name == 'pull_request'
+        uses: swtdr34mz-afk/swtd-common/.github/actions/quick-keep@stable
+      - name: run
+        run: HOME=$(mktemp -d) xvfb-run -a -s "-screen 0 1920x1080x24" "$(find build -name StandardTest -type f | head -1)"
+
   build:
     needs: plan
     strategy:

@@ -125,3 +125,6 @@ if(PNY_SNAPSHOT)
         JucePlugin_Build_Standalone=0)
     target_link_libraries(PnyShot PRIVATE PnyData juce::juce_audio_utils juce::juce_recommended_config_flags)
 endif()
+
+# StandardTest (-DSWTD_STANDARD=ON): the plugin standard measured on the real plugin; and the plugin's card for D4WN (swtd-card.json)
+include(common/tools/standard.cmake)

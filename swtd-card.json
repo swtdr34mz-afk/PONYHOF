@@ -1,0 +1,14 @@
+{
+  "swtdCard": 1,
+  "plugin": "PONYHOF",
+  "shelf": "SYNTH",
+  "kind": "synth",
+  "tile": { "code": "PNY", "name": "PONYHOF", "body": "#2b2c2e", "accent": "#ff8a45" },
+  "pitch": "mpe",
+  "beat": false,
+  "tip": {
+    "roles": ["bass", "lead", "keys"],
+    "genres": ["techno", "hiphop"],
+    "text": "PONYHOF for fat ladder basses and four-oscillator leads. Push the mixer, it likes that."
+  }
+}
