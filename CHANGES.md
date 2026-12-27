@@ -5,6 +5,8 @@ Discord post as they are; `[minor]` / `[major]` on a line for a bigger version s
 post), and leave VERSION alone. After the merge into main the release is made by itself (auto-release.yml).
 
 ## Unreleased
+
+## 2.6
 - The BACK and TIE keys no longer take each other's clicks at the edge.
 - D4WN: PONYHOF brings its own tile, colours and tip.
 
