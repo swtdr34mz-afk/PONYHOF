@@ -5,6 +5,7 @@ Discord post as they are; `[minor]` / `[major]` on a line for a bigger version s
 post), and leave VERSION alone. After the merge into main the release is made by itself (auto-release.yml).
 
 ## Unreleased
+- Fix: a note no longer rings on forever when a DAW sends its note-on twice
 
 ## 2.6
 - The BACK and TIE keys no longer take each other's clicks at the edge.

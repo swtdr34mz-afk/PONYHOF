@@ -203,6 +203,8 @@ void Engine::noteOn(int note, float vel)
 {
     if (note < 0 || note > 127)
         return;
+    if (keyCount[note] > 0)
+        keyAgain[note] = keyClock;
     if (keyCount[note] < 255)
         keyCount[note]++;
     key(note, vel, true);
@@ -211,7 +213,9 @@ void Engine::noteOff(int note)
 {
     if (note < 0 || note > 127)
         return;
-    if (keyCount[note] > 1) {                    /* (a DAW's note-on again before the note-off: the new one stays) */
+    /* a DAW's old note-off right behind the new note-on: the new one stays. Later it is the key itself let go (a note-on
+       sent twice has one note-off: it must not ring on) */
+    if (keyCount[note] > 1 && keyClock - keyAgain[note] < 1024u) {
         keyCount[note]--;
         return;
     }
@@ -1567,6 +1571,7 @@ void Engine::fxChunk()
 
 void Engine::render(float *L, float *R, int n)
 {
+    keyClock += (uint32_t)n;
     for (int i = 0; i < n; i++) {
         if (gpos >= CH) {
             chunk();
