@@ -422,6 +422,21 @@ int main()
                 delete e;
             }
 
+    std::printf("a note-on sent twice with one note-off: the key let go ends the note\n");
+    for (int mode : {MD_MONO, MD_UNI, MD_POLY}) {
+        Program p = init;
+        p.p[P_MODE] = (int16_t)mode;
+        Engine *e = fresh(p);
+        e->noteOn(60, 0.8f);
+        e->noteOn(60, 0.8f);
+        Run hit = render(*e, 0.3);
+        e->noteOff(60);
+        render(*e, 3.0);
+        Run r = render(*e, 0.1);
+        CHECK(hit.rms > 0.01f && r.rms < 1e-4f, "mode %d: %f then %f", mode, hit.rms, r.rms);
+        delete e;
+    }
+
     std::printf("AUTO DAMP off, the pedal and the last key up: nothing hangs\n");
     {
         Program p = init;

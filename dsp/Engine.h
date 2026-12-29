@@ -176,6 +176,7 @@ private:
     float keyVel[NKEYS];
     int nKeys = 0;
     unsigned char keyCount[128] = {};
+    uint32_t keyClock = 0, keyAgain[128] = {};   /* the samples played, and when a key that was down came again */
 
     /* the envelopes (filter, loudness) */
     float envF = 0.0f, envA = 0.0f;
