@@ -78,6 +78,7 @@ static const swtd::ManLine kManual[] = {
     { 'R', "STUDIO", "Everything on one page, with the settings that are not on the panel: velocity, VCM, drift, the Model D reset mod, voices, bend." },
     { 'R', "WARM-UP", "The first half minute it drifts in tune, as a cold analogue does. Off in GLOBALS if you are in a hurry." },
     { 'R', "Any size", "Drag the window's corner. The size is remembered." },
+    { 'R', "WAV / MIDI", "Beside STUDIO, and in STUDIO > SEQ. Hold one, drag it onto a track in your DAW: the sequence as audio, exactly as you hear it, or as notes with gate, swing and ties. The files are kept in Music/swtdr34mz/PONYHOF/Drags." },
     { 'R', "PHONE", "Switch it on, scan the QR code (same Wi-Fi): your phone becomes a remote. Nothing to install. EDIT on the phone builds your own page." },
     { 'H', "Mouse tricks", "" },
     { 'R', "Drag", "Up and down moves a knob or slider." },

@@ -58,6 +58,68 @@ int main(int argc, char **argv)
         if (std::fabs(got - 140.0f) > 1.0f)
             return 1;
     }
+    if (std::getenv("DRAG")) {                   /* DRAG=1: the sequence as MIDI and WAV: the notes where the engine plays them, the files written */
+        PnyProcessor q;
+        q.setPlayConfigDetails(0, 2, 48000.0, 512);
+        q.prepareToPlay(48000.0, 512);
+        juce::AudioBuffer<float> buf(2, 512);
+        juce::MidiBuffer none;
+        auto run = [&] { buf.clear(); q.processBlock(buf, none); };
+        run();
+        swtd::drag::Take t;
+        bool ok = !q.dragTake(t, false) && !q.dragTake(t, true);
+        std::printf("drag, no sequence: %s\n", ok ? "nothing to take" : "FAIL");
+        /* C3, a tie, a rest, E3 with accent, G3, A3, a tie, B3 chord: eight steps; then seven with swing */
+        const int code[8] = {48 + 2, f5::PN_TIE, f5::PN_REST, 52 + 2, 55 + 2, 57 + 2, f5::PN_TIE, 59 + 2};
+        for (int i = 0; i < 8; i++) {
+            q.command(PnyProcessor::C_SETLEN, i + 1);
+            run();
+            q.command(PnyProcessor::C_SETNOTE, i | (0 << 8) | (code[i] << 16));
+            run();
+        }
+        q.command(PnyProcessor::C_SETACC, 3);
+        run();
+        q.setValue(f5::P_MODE, f5::MD_MONO);     /* (one note on all four: oscillator 1 shows it) */
+        q.setValue(f5::P_VOICES, f5::VC_PARA4);
+        for (int round = 0; round < 3; round++) {
+            q.setValue(f5::P_SWING, round ? 60 : 0);
+            q.setValue(f5::P_GATE, round == 2 ? 100 : 50);
+            q.command(PnyProcessor::C_SETLEN, round ? 7 : 8);
+            run(), run();
+            swtd::drag::Take m, w;
+            bool got = q.dragTake(m, false) && q.dragTake(w, true);
+            const double want = (round ? 14.0 : 8.0) / f5::Engine::stepsPerBeat(q.value(f5::P_DIVIDE));
+            got = got && std::abs(m.beats - want) < 1e-9 && w.audio.getMagnitude(0, w.audio.getNumSamples()) > 0.01f;
+            /* the engine by itself: when does the note change? */
+            f5::Engine e;
+            e.prepare(48000.0);
+            e.setProgram(q.currentProgram());
+            e.host(true, 0.0, m.bpm, true);
+            e.seqPlay(true);
+            std::vector<std::pair<double, int>> heard;
+            float l[16], r[16];
+            int last = -1;
+            for (long at = 0; at < (long)(m.beats * 60.0 / m.bpm * 48000.0) - 32; at += 16) {
+                const double ppq = (double)at * m.bpm / 60.0 / 48000.0;
+                e.host(true, ppq, m.bpm, true);
+                e.render(l, r, 16);
+                if (e.oscNote(0) != last) heard.push_back({ppq, last = e.oscNote(0)});
+            }
+            size_t k = 0;
+            for (auto &n : m.notes) {
+                while (k < heard.size() && heard[k].second < 0) k++;
+                const bool same = k < heard.size() && heard[k].second == n.note && std::abs(heard[k].first - n.beat) < 0.002;
+                if (!same) std::printf("  note %d at %.3f, the engine %d at %.3f\n", n.note, n.beat, k < heard.size() ? heard[k].second : -1, k < heard.size() ? heard[k].first : -1.0);
+                got = got && same && n.len > 0.0 && n.beat + n.len <= m.beats + 1e-9;
+                k++;
+            }
+            got = got && (round || (m.notes.size() == 5 && m.notes[1].vel == 127 && std::abs(m.notes[0].len - 1.5 * m.beats / 8.0) < 1e-6));
+            got = got && swtd::drag::writeMidi(juce::File("/tmp/pny-drag.mid"), m) && swtd::drag::writeWav(juce::File("/tmp/pny-drag.wav"), w);
+            std::printf("drag %d: %d notes in %.2f beats at %.0f, peak %.2f: %s\n", round, (int)m.notes.size(), m.beats, m.bpm, w.audio.getMagnitude(0, w.audio.getNumSamples()), got ? "ok" : "FAIL");
+            ok = ok && got;
+        }
+        if (!ok) return 1;
+    }
     if (std::getenv("LEARN")) {                  /* LEARN=1: the same CC on two channels drives two controls */
         auto &ml = proc.getMidiLearn();
         auto &ps = proc.getParameters();

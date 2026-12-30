@@ -5,6 +5,7 @@ Discord post as they are; `[minor]` / `[major]` on a line for a bigger version s
 post), and leave VERSION alone. After the merge into main the release is made by itself (auto-release.yml).
 
 ## Unreleased
+- [minor] New: drag your sequence into the DAW. Beside STUDIO, and in STUDIO > SEQ, are two keys, WAV and MIDI: hold one and drop it on a track. MIDI is the notes with gate, swing, ties and accents, WAV is the sequence as you hear it, ready to loop
 
 ## 2.7
 - Fix: a note no longer rings on forever when a DAW sends its note-on twice

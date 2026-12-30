@@ -911,13 +911,24 @@ void StudioView::build()
     /* ---- SEQ: the step view, in place of the cards; above the steps what a pattern is edited with */
     nCards = parts.size();
     {
-        const float x = 622, y = 116;
+        const float x = 516, y = 116;
         tog(x, y + 28, 120, P(P_SEQ_PLAY), "SEQ PLAY", AM);
         add<SList>(P(P_DIVIDE), "VALUE", AM)->setBounds((int)x + 140, (int)y + 28, 256, 24);
         knob(x + 416, y, P(P_BPM), "TEMPO", AM);
         knob(x + 492, y, P(P_GATE), "GATE", AM);
         knob(x + 568, y, P(P_SWING), "SWING", AM);
         add<TempoNow>(proc)->setBounds((int)x + 664, (int)y + 20, 180, 44);
+        for (auto kind : {swtd::drag::Key::WAV, swtd::drag::Key::MIDI}) {
+            const bool wav = kind == swtd::drag::Key::WAV;
+            auto &k = wav ? dragWav : dragMidi;
+            k = std::make_unique<swtd::drag::Key>(kind, "PONYHOF", [this, wav](swtd::drag::Take &t) { return proc.dragTake(t, wav); });
+            k->outline = true;
+            k->text = AM;
+            k->lit = CY;
+            k->textFn = [](juce::Graphics &g, const juce::String &t, juce::Rectangle<float> r, Colour c) { dotText(g, t, r, 12.0f, c); };
+            addChildComponent(*k);
+            k->setBounds((int)x + (wav ? 860 : 966), (int)y + 24, 96, 32);
+        }
     }
     add<SeqGrid>(proc)->setBounds(18, 184, W - 36, H - 204);
     setSeq(false);
@@ -928,6 +939,8 @@ void StudioView::setSeq(bool on)
     seqMode = on;
     for (size_t i = nHeader; i < parts.size(); i++)
         parts[i]->setVisible(on == (i >= nCards));
+    dragWav->setVisible(on);
+    dragMidi->setVisible(on);
     repaint();
 }
 

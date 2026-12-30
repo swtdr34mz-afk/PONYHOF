@@ -121,6 +121,7 @@ public:
     int seqStep() const;
     bool clockBeat() const;
     float bpmNow() const { return bpmCur; }
+    static double stepsPerBeat(int divide);      /* (P_DIVIDE's) */
     int rrNext = 0;                              /* PARA: the oscillator whose turn it is next */
     float cutNow() const { return cutSm; }
     float lfoPhase() const { return lfoPh; }   /* (for the tests) */

@@ -38,5 +38,6 @@ private:
     juce::Image backdrop;
     float backdropScale = 0.0f;
     bool seqMode = false;
+    std::unique_ptr<swtd::drag::Key> dragWav, dragMidi;   /* the SEQ view's: the sequence dragged out into the DAW */
     size_t nHeader = 0, nCards = 0;      /* (parts: the header, the cards, the SEQ view) */
 };
