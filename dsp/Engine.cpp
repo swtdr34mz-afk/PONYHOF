@@ -857,6 +857,7 @@ void Engine::seqSetLength(int n)
 }
 
 int Engine::seqStep() const { return playing ? pStep : (rec ? recStep : -1); }
+double Engine::stepsPerBeat(int d) { return DIV_SPB[d < 0 ? 0 : d >= NDIVIDE ? NDIVIDE - 1 : d]; }
 bool Engine::clockBeat() const { return pos - std::floor(pos) < 0.5; }
 
 void Engine::clockChunk()

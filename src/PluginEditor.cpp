@@ -1271,6 +1271,7 @@ constexpr float BY = 570;
 constexpr float LFX[2] = {120, 352}, LFD = 76, SPX = 556;   /* (the strip: LFO 1, LFO 2, LOW SPLIT) */
 constexpr float OLX = 700, OLY = 518, OLW = 170, OLH = 104;
 constexpr float ENCX = 908;
+constexpr float DRAGX = 1216;                      /* (the WAV and MIDI keys: midway between STUDIO and the plate) */
 constexpr float SK = 46;
 } // namespace L
 
@@ -1541,6 +1542,18 @@ void Panel::build()
         button(1110, BY - 22.0f, [this] { if (onStudio) onStudio(); }, [] { return false; });
         button(1110, BY + 30.0f, [this] { proc.remote.showPanel(*this, juce::Rectangle<int>(48, 30).withCentre({1110, (int)(BY + 30.0f)})); },
                [this] { return proc.remote.isEnabled(); });
+        /* WAV / MIDI: pressed they make the file, dragged it goes into the DAW (common/SwtdDrag.h) */
+        for (auto kind : {swtd::drag::Key::WAV, swtd::drag::Key::MIDI}) {
+            const bool wav = kind == swtd::drag::Key::WAV;
+            auto &k = wav ? dragWav : dragMidi;
+            k = std::make_unique<swtd::drag::Key>(kind, "PONYHOF", [this, wav](swtd::drag::Take &t) { return proc.dragTake(t, wav); });
+            k->body = juce::Colour(0xff35363a);
+            k->text = col::legend;
+            k->lit = col::cyan;
+            k->fontFn = [](float h) { return font(Face::label, h); };
+            addAndMakeVisible(*k);
+            place(k.get(), DRAGX, BY + (wav ? -22.0f : 30.0f), 66.0f, 22.0f);
+        }
     }
 }
 
@@ -1885,6 +1898,8 @@ void Panel::paintBackgroundRaw(juce::Graphics &g, float sc)
         small(1042, BY + 50.0f, "NEXT >", 7.0f);
         small(1110, BY - 2.0f, "STUDIO", 7.0f);
         small(1110, BY + 50.0f, "PHONE", 7.0f);
+        small(DRAGX, BY - 2.0f, "DRAG TO DAW", 7.0f);
+        small(DRAGX, BY + 50.0f, "DRAG TO DAW", 7.0f);
         pony::namePlate(g, C(1440.0f, BY + 2.0f, 280.0f, 54.0f), false);   /* (the plate carries the maker's logo) */
         drawTag(g, C(1440.0f, BY + 2.0f, 228.0f, 34.0f), Colour(0xff17181a));
     }
@@ -1999,6 +2014,10 @@ PnyEditor::PnyEditor(PnyProcessor &p) : AudioProcessorEditor(&p), proc(p), panel
     tips.setFinder([this](juce::Component &c, juce::Point<int> pt) -> swtd::Found {
         juce::ignoreUnused(c, pt);
         swtd::Found f;
+        if (auto *k = dynamic_cast<swtd::drag::Key *>(&c)) {
+            f.label = k->what() == swtd::drag::Key::WAV ? "DRAG WAV" : "DRAG MIDI";
+            return f;
+        }
         if (studio != nullptr && studio->isParentOf(&c))
             return studio->tipAt(c, pt);
         if (auto *k = dynamic_cast<Knob *>(&c)) f = k->tip(); else if (auto *k = dynamic_cast<Btn *>(&c)) f = k->tip(); else if (auto *k = dynamic_cast<Leds *>(&c)) f = k->tip();

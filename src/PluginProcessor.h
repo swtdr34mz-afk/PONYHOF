@@ -12,6 +12,7 @@
 #include "Engine.h"
 #include "Presets.h"
 #include "SwtdRemote.h"
+#include "../common/SwtdDrag.h"
 #include "SwtdMidiLearn.h"
 
 class PnyProcessor : public juce::AudioProcessor, public swtd::MidiLearnHost
@@ -57,6 +58,10 @@ public:
     /* the panel's commands to the engine (any thread; done at the next block) */
     enum Cmd { C_RECORD, C_REST, C_TIE, C_BACK, C_HOLD, C_CHORD, C_PANIC, C_ACCENT, C_STEP, C_SETNOTE, C_SETACC, C_SETLEN };
     void command(Cmd c, int v = 0);
+
+    /* the sequence to drag into the DAW, one pass of it (common/SwtdDrag.h): its notes, and the audio when asked for
+     * (an engine of its own plays it). On the message thread */
+    bool dragTake(swtd::drag::Take &t, bool audio);
 
     /* what the engine shows (the editor's LEDs and display) */
     std::atomic<float> voiceLevel[f5::NOSC] = {};

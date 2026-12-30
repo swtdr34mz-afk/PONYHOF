@@ -582,6 +582,63 @@ void PnyProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuff
         buffer.clear(c, 0, n);
 }
 
+/* --------------------------------------------------------------- the sequence into the DAW --- */
+bool PnyProcessor::dragTake(swtd::drag::Take &t, bool audio)
+{
+    const Program p = currentProgram();
+    const SeqData &s = p.seq;
+    const int len = juce::jlimit(0, SEQ_STEPS, (int)s.length);
+    bool any = false;
+    for (int i = 0; i < len; i++)
+        for (int k = 0; k < SEQ_NOTES; k++) any |= s.note[i][k] >= 2;
+    if (!any) return false;
+
+    const double spb = Engine::stepsPerBeat(p.p[P_DIVIDE]);
+    const double swing = 0.5 + 0.25 * p.p[P_SWING] / 100.0;
+    /* (SWING works on pairs of steps: an odd length is taken twice, so the clip lies right on the grid when it repeats) */
+    const int steps = (len & 1) && p.p[P_SWING] != 0 ? 2 * len : len;
+    const bool sync = apvts.getRawParameterValue("host_sync")->load() > 0.5f && wrapperType != wrapperType_Standalone;
+    t.bpm = sync || clockBpm.load() > 0.0f ? (double)bpmNow.load() : (double)p.p[P_BPM];
+    if (t.bpm < 20.0 || t.bpm > 999.0) t.bpm = 120.0;
+    t.sampleRate = getSampleRate() > 8000.0 ? getSampleRate() : 48000.0;
+    t.beats = steps / spb;
+    t.name = programName();
+    t.channel = 1;
+
+    if (!audio) {
+        /* as the engine plays them (Engine::clockChunk, seqStepNext): GATE, SWING, ties, ACCENT at full velocity */
+        auto when = [&](int i) { return ((i >> 1) + ((i & 1) ? swing : 0.0)) * 2.0 / spb; };
+        const double gate = p.p[P_GATE] / 100.0;
+        for (int i = 0; i < steps; i++) {
+            const int st = i % len;
+            if (s.note[st][0] == PN_TIE) continue;
+            int last = i;
+            while (last + 1 < steps && s.note[(last + 1) % len][0] == PN_TIE) last++;
+            const double off = when(last) + (when(last + 1) - when(last)) * (gate < 1.0 ? std::min(gate, 0.98) : 1.0);
+            for (int k = 0; k < SEQ_NOTES; k++)
+                if (s.note[st][k] >= 2)
+                    t.notes.push_back({when(i), s.note[st][k] - 2, s.accent[st] ? 127 : juce::jlimit(1, 126, (int)s.vel[st][k]), off - when(i), 0});
+        }
+        return true;
+    }
+    auto e = std::make_unique<Engine>();
+    e->prepare(t.sampleRate);
+    e->setProgram(p);
+    e->setQuality(apvts.getRawParameterValue("quality")->load() > 0.5f ? 1 : 0);
+    e->setTune((int)std::lround(apvts.getRawParameterValue("master_coarse")->load()), (int)std::lround(apvts.getRawParameterValue("master_fine")->load()));
+    double ppq = 0.0;
+    e->host(true, ppq, t.bpm, true);
+    e->seqPlay(true);
+    swtd::drag::renderLoop(t, [&](float *L, float *R, int n) {
+        e->host(true, ppq, t.bpm, true);
+        e->render(L, R, n);
+        ppq += n * t.bpm / 60.0 / t.sampleRate;
+    });
+    const float vol = apvts.getRawParameterValue("volume")->load();
+    t.audio.applyGain(vol * vol * 2.0f);
+    return true;
+}
+
 /* ------------------------------------------------------------------------------ state --- */
 void PnyProcessor::getStateInformation(juce::MemoryBlock &destData)
 {

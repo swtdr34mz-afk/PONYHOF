@@ -88,6 +88,7 @@ private:
 
     f5ui::Look look;
     std::vector<std::unique_ptr<juce::Component>> parts;
+    std::unique_ptr<swtd::drag::Key> dragWav, dragMidi;   /* the sequence dragged out into the DAW */
     std::vector<Live *> live;
     juce::Image background;
     float backgroundScale = 0.0f;

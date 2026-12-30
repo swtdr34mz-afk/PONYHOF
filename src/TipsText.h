@@ -4,6 +4,8 @@
 #include "SwtdHelp.h"
 
 static const swtd::TipText kTips[] = {
+    { "DRAG WAV", u8"The sequence into your DAW as audio: hold it, drag it onto a track, let go. As you hear it, one pass, it loops without a seam." },
+    { "DRAG MIDI", u8"The sequence into your DAW as MIDI notes: hold it, drag it onto a track, let go." },
     { "CONTROLLERS TUNE", u8"The whole synth, two semitones each way." },
     { "TUNE", u8"The whole synth, two semitones each way." },
     { "CONTROLLERS OSCILLATOR MODULATION", u8"The modulation (MODULATION MIX) onto oscillators 1-3: vibrato, or wild FM with oscillator 4." },

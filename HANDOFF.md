@@ -59,3 +59,7 @@ STUDIO-Ansicht neu belegt (`src/StudioView.cpp`).
 TEMPO, GATE, SWING, SEQ PLAY und VALUE stehen über den Steps (StudioView::build, Teile ab `nCards`), daneben das laufende Tempo (`TempoNow`). Offen aus demselben Nutzerwunsch: Phaser-Delay im Geist des Ensoniq DP/4+, erst besprechen (Wochenplan 5.1.2027).
 - POLY 8: a voice without a gate and with its contour at zero sleeps after 8 chunks (`asleep` in `voiceChunk`); LFOs, drift, knobs and the oscillators' phases go on, so it wakes in step.
 - CI job `standard`: common's StandardTest on the real plugin (click areas, right clicks, state, silence). Keys: `Btn::hitTest`, the nearer key takes the click. `swtd-card.json` is the plugin's card for D4WN.
+
+## 30.12.2026: WAV / MIDI in die DAW ziehen
+- `PnyProcessor::dragTake` (MIDI wird aus `SeqData` gerechnet, WAV spielt eine eigene Engine), Tasten aus `common/SwtdDrag.h`: Panel neben STUDIO/PHONE und STUDIO > SEQ.
+- Prüfung: `DRAG=1 NOCLICK=1 PnyShot` vergleicht die Noten mit der Engine.
